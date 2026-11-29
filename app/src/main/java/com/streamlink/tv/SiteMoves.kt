@@ -46,6 +46,10 @@ object SiteMoves {
         work.execute {
             try {
                 val now = System.currentTimeMillis()
+                if (read == SiteHealth.Read.FAILED && offlineError(result.error)) {
+                    Report.log("Site check: not counting $site's failed read (no internet at that moment)")
+                    return@execute
+                }
                 if (read == SiteHealth.Read.FAILED && !Pinger.reachable()) {
                     Report.log("Site check: not counting $site's failed read (the internet is down)")
                     return@execute
@@ -124,6 +128,16 @@ object SiteMoves {
             }
         }
     }
+
+    /**
+     * A failed read caused by the box having no internet at that moment (e.g. just woken up), not by the site.
+     * The later [Pinger] check can miss this because the connection is back by then (2026-11-29). Pure; unit tested.
+     */
+    internal fun offlineError(error: String?): Boolean {
+        val e = error ?: return false
+        return OFFLINE_ERRORS.any { e.contains(it, ignoreCase = true) }
+    }
+    private val OFFLINE_ERRORS = listOf("ERR_INTERNET_DISCONNECTED", "ERR_NETWORK_CHANGED", "ERR_NETWORK_IO_SUSPENDED")
 
     /** An event with a start time, time text or live mark (a game), not an always-on channel tile. */
     internal fun timed(i: ListItem): Boolean = i.startMillis != null || i.timeText.isNotBlank() || i.liveHint

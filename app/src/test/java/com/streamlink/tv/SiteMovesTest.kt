@@ -129,6 +129,14 @@ class SiteMovesTest {
         assertTrue(SiteMoves.sameKind(games, listOf(game(3, time = "Nov 29 3:30 PM"))))
     }
 
+    @Test fun offlineErrorsDontCount() {
+        assertTrue(SiteMoves.offlineError("Could not open the page (net::ERR_INTERNET_DISCONNECTED)"))
+        assertTrue(SiteMoves.offlineError("net::ERR_NETWORK_CHANGED"))
+        // A dead domain is a real sign of a move: still counted.
+        assertFalse(SiteMoves.offlineError("Could not open the page (net::ERR_NAME_NOT_RESOLVED)"))
+        assertFalse(SiteMoves.offlineError(null))
+    }
+
     @Test fun sameKindEdgeCases() {
         assertFalse(SiteMoves.sameKind((1..3).map { game(it) }, emptyList()))
         // Nothing saved to compare: be careful, only a game list counts.
