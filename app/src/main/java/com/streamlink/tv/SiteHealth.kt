@@ -19,6 +19,10 @@ object SiteHealth {
     const val MIN_BAD = 3
     /** A move is looked for at most this often per site. */
     const val MOVE_CHECK_EVERY_MS = 6 * 60 * 60_000L
+    /** Empty reads alone start a move check only after [MIN_EMPTY_FOR_MOVE] in a row spanning this long: a page with
+     *  no games on right now is normal (thetvapp 2026-11-28: two quiet reads started a wrong move). */
+    const val EMPTY_FOR_MOVE_MS = 12 * 60 * 60_000L
+    const val MIN_EMPTY_FOR_MOVE = 3
     /** "Moved from" shows this long. */
     const val MOVED_NOTE_MS = 3 * DAY
 
@@ -55,10 +59,15 @@ object SiteHealth {
         return bad >= MIN_BAD && now - since >= BAD_FOR_MS
     }
 
-    /** Look for a move: after a failed load, or the 2nd empty read in a row; at most every [MOVE_CHECK_EVERY_MS]. */
+    /** Look for a move: after a failed load, or [MIN_EMPTY_FOR_MOVE] empty reads in a row over [EMPTY_FOR_MOVE_MS];
+     *  at most every [MOVE_CHECK_EVERY_MS]. */
     internal fun wantsMoveCheck(e: Entry?, read: Read, now: Long): Boolean {
         val cur = e ?: return false
-        val bad = when (read) { Read.OK -> false; Read.FAILED -> cur.fails >= 1; Read.EMPTY -> cur.empties >= 2 }
+        val bad = when (read) {
+            Read.OK -> false
+            Read.FAILED -> cur.fails >= 1
+            Read.EMPTY -> cur.empties >= MIN_EMPTY_FOR_MOVE && cur.firstEmpty > 0 && now - cur.firstEmpty >= EMPTY_FOR_MOVE_MS
+        }
         return bad && now - cur.moveCheckAt >= MOVE_CHECK_EVERY_MS
     }
 

@@ -13,9 +13,10 @@ import java.util.concurrent.TimeUnit
  * Following sites that move to a new domain (lab, 2026-11-22). After every list read:
  * - the read worked but the page ended up on another site (the old address now redirects there): every list on the
  *   old site moves to the new one at once;
- * - the read failed (or came back empty twice): look where the old address goes now, and which of the site's name on
- *   other endings ([SiteKey.candidates]) answers; try up to [MAX_TRIALS] of them as a real list read in the hidden
- *   browser ([ListReads.probe]); the first that shows events becomes the site's new domain.
+ * - the read failed (or came back empty 3 times over 12 h): look where the old address goes now, and which of the
+ *   site's name on other endings ([SiteKey.candidates]) answers; read the old address once more first (events now:
+ *   no move); then try up to [MAX_TRIALS] of them as a real list read in the hidden browser ([ListReads.probe]); the
+ *   first whose events look like the old list's ([sameKind]) becomes the site's new domain.
  * Lists are never removed here; a site that keeps failing with no move found is shown as "Not working" ([SiteHealth]).
  * A failed read while the internet itself is down doesn't count.
  */
@@ -75,10 +76,28 @@ object SiteMoves {
             if (trials.isEmpty()) "Site check: $site isn't reading and no new address answered (${names.size} endings checked)"
             else "Site check: $site isn't reading; trying ${trials.joinToString { Report.host(it) }}"
         )
-        main.post { tryNext(app, list.id, site, trials, tried = 0) }
+        main.post { recheckOld(app, list.id, site, trials) }
     }
 
-    /** Main thread: trial-read the next address; the first with events wins. */
+    /** Main thread: before trying new addresses, read the old one once more; if it shows events now, don't move. */
+    private fun recheckOld(app: Context, listId: String, site: String, trials: List<String>) {
+        val still = SavedLists.get(app, listId)
+        if (trials.isEmpty() || still == null || SiteKey.ofUrl(still.url) != site) {
+            tryNext(app, listId, site, trials, tried = 0)
+            return
+        }
+        ListReads.probe(app, still.url) { r ->
+            if (SiteHealth.kind(r) == SiteHealth.Read.OK) {
+                Report.log("Site check: $site reads fine again (${r.items.size} events); not moving")
+                checking.remove(site)
+                work.execute { try { SiteHealth.record(app, site, SiteHealth.Read.OK, System.currentTimeMillis()) } catch (_: Exception) { } }
+            } else {
+                tryNext(app, listId, site, trials, tried = 0)
+            }
+        }
+    }
+
+    /** Main thread: trial-read the next address; the first whose events look like the old list's wins. */
     private fun tryNext(app: Context, listId: String, site: String, trials: List<String>, tried: Int) {
         val still = SavedLists.get(app, listId)
         if (trials.isEmpty() || still == null || SiteKey.ofUrl(still.url) != site) {
@@ -87,15 +106,37 @@ object SiteMoves {
             return
         }
         val url = trials.first()
+        val before = SavedLists.cached(app, listId)?.result?.items.orEmpty()
         ListReads.probe(app, url) { r ->
-            if (SiteHealth.kind(r) == SiteHealth.Read.OK) {
-                checking.remove(site)
-                commit(app, site, SiteKey.hostOf(r.pageUrl) ?: SiteKey.hostOf(url) ?: return@probe, "found by trying its name on other endings")
-            } else {
-                Report.log("Site check: ${Report.host(url)} has no events (${r.error ?: "empty"})")
-                tryNext(app, listId, site, trials.drop(1), tried + 1)
+            when {
+                SiteHealth.kind(r) != SiteHealth.Read.OK -> {
+                    Report.log("Site check: ${Report.host(url)} has no events (${r.error ?: "empty"})")
+                    tryNext(app, listId, site, trials.drop(1), tried + 1)
+                }
+                !sameKind(before, r.items) -> {
+                    Report.log("Site check: ${Report.host(url)} shows ${r.items.size} items but none with a time or live mark; not the same list")
+                    tryNext(app, listId, site, trials.drop(1), tried + 1)
+                }
+                else -> {
+                    checking.remove(site)
+                    commit(app, site, SiteKey.hostOf(r.pageUrl) ?: SiteKey.hostOf(url) ?: return@probe, "found by trying its name on other endings")
+                }
             }
         }
+    }
+
+    /** An event with a start time, time text or live mark (a game), not an always-on channel tile. */
+    internal fun timed(i: ListItem): Boolean = i.startMillis != null || i.timeText.isNotBlank() || i.liveHint
+
+    /**
+     * Whether a trial read looks like the same kind of list as the old one. Pure; unit tested. A list of games must
+     * be replaced by a list with at least one game in it (thetvapp.su's 8 channel tiles replaced 51 games on
+     * 2026-11-28). With no saved events to compare, a game list is required too: moving is the risky choice.
+     */
+    internal fun sameKind(before: List<ListItem>, after: List<ListItem>): Boolean {
+        if (after.isEmpty()) return false
+        val oldGames = before.isEmpty() || before.any(::timed)
+        return !oldGames || after.any(::timed)
     }
 
     /** Main thread: move every list on [oldSite] to [newHost], carry the site's memory over, and read them again. */

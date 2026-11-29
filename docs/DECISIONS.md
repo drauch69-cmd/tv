@@ -4,6 +4,13 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Wrong site move: thetvapp.plus → thetvapp.su** (2026-11-29, user's go): on 11-28 two quiet (no games) reads started
+  a move check; the check didn't re-read the old site (which had 51 games a moment later) and accepted thetvapp.su,
+  a different page of 8 channel tiles, so all 3 thetvapp lists moved there. Fix: empty reads start a move check only
+  after 3 in a row over 12 h; the old address is read once more before any trial (events: no move); a trial must look
+  like the old list (`SiteMoves.sameKind`: a game list needs at least one item with a time or live mark). The bad
+  move is not undone by code: the user changes the 3 addresses back to thetvapp.plus on the phone page. Unit tests
+  only; not tested on the TV. Check: thetvapp lists show games again; no "Moved:" line for a site that still reads.
 - **strikeout streams are DRM-encrypted; won't decrypt yet** (2026-11-22, build 320 report + user's go): strikeout's
   found stream (`cenc.mpd`, CENC) plays its manifest fine but every video/audio track reports "NOT supported on this
   device" — ExoPlayer has no DRM license, not a real codec problem. The site's player lives in a sandboxed iframe, so

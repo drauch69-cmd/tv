@@ -401,11 +401,13 @@ Home featured card: the photo covers the whole card (260 dp tall, about 3.3:1 on
   "Moved from X" (3 days) or "Not working" (focusable: Remove all its lists / Keep = count again). After every list read
   `ListReads.finishRead` -> `SiteMoves.afterRead`: (a) a good read whose `pageUrl` landed on another site moves every list
   of the old site there at once; (b) otherwise `SiteHealth.record` (a failed load while 1.1.1.1/8.8.8.8 don't answer is not
-  counted) and, after a failed load or the 2nd empty read in a row (max every 6 h per site), `SiteMoves.find`: where the old
+  counted) and, after a failed load or 3+ empty reads in a row spanning 12 h (max every 6 h per site; quiet pages with no games on are normal), `SiteMoves.find`: where the old
   address redirects now (`QuickFetch`), then which of the name on other endings (`SiteKey.candidates`, names of 5+ letters
   only) answers a request (6 at a time, 4 s; 2xx/403/503, or a redirect to the same name); up to 3 are trial-read in the
-  hidden browser (`ListReads.probe`, run only when no list read waits, held during video like reads). The first with events
-  wins: `SavedLists.moveSite` (`SiteMove.apply`: paths, names, ranks, sports kept; no duplicate addresses), `HostMemory.rename`
+  hidden browser (`ListReads.probe`, run only when no list read waits, held during video like reads). First the old
+  address is probe-read once more (events now: "reads fine again; not moving"). The first trial whose events look like the old
+  list's (`SiteMoves.sameKind`: a list of games, i.e. items with a time or live mark, needs at least one game; no saved events
+  counts as a game list) wins: `SavedLists.moveSite` (`SiteMove.apply`: paths, names, ranks, sports kept; no duplicate addresses), `HostMemory.rename`
   (SiteMemory, SiteHabits, LearnedShapes entries follow), `SiteHealth.moved`, the moved lists are read again. Report lines:
   "Site check: …", "Moved: old → new (n lists; why)". "Not working" (`SiteHealth.notWorking`): 3+ failed loads in a row over
   ≥1 day, or 3+ bad reads (failed or empty) over ≥3 days. Recipes: `ListRecipes.match` falls back to the same site name on

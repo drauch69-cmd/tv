@@ -95,16 +95,50 @@ class SiteMovesTest {
         assertTrue(SiteHealth.notWorking(e, t + 73 * h))
     }
 
-    @Test fun moveCheckAfterAFailOrTwoEmptiesAndNotTooOften() {
+    @Test fun moveCheckAfterAFailOrLongEmptyStretchAndNotTooOften() {
         val one = SiteHealth.after(null, SiteHealth.Read.FAILED, t + 7 * h)
         assertTrue(SiteHealth.wantsMoveCheck(one, SiteHealth.Read.FAILED, t + 7 * h))
         val empty1 = SiteHealth.after(null, SiteHealth.Read.EMPTY, t + 7 * h)
         assertFalse(SiteHealth.wantsMoveCheck(empty1, SiteHealth.Read.EMPTY, t + 7 * h))
+        // Two quiet reads (no games on right now) are normal: no move check (thetvapp 2026-11-28).
         val empty2 = SiteHealth.after(empty1, SiteHealth.Read.EMPTY, t + 8 * h)
-        assertTrue(SiteHealth.wantsMoveCheck(empty2, SiteHealth.Read.EMPTY, t + 8 * h))
+        assertFalse(SiteHealth.wantsMoveCheck(empty2, SiteHealth.Read.EMPTY, t + 8 * h))
+        // Three in a row but within 12 h: still no.
+        val empty3 = SiteHealth.after(empty2, SiteHealth.Read.EMPTY, t + 9 * h)
+        assertFalse(SiteHealth.wantsMoveCheck(empty3, SiteHealth.Read.EMPTY, t + 9 * h))
+        // Three or more spanning 12 h: yes.
+        val empty4 = SiteHealth.after(empty3, SiteHealth.Read.EMPTY, t + 19 * h)
+        assertTrue(SiteHealth.wantsMoveCheck(empty4, SiteHealth.Read.EMPTY, t + 19 * h))
+        // A good read in between starts the count again.
+        val reset = SiteHealth.after(SiteHealth.after(empty3, SiteHealth.Read.OK, t + 10 * h), SiteHealth.Read.EMPTY, t + 19 * h)
+        assertFalse(SiteHealth.wantsMoveCheck(reset, SiteHealth.Read.EMPTY, t + 19 * h))
         val checked = one.copy(moveCheckAt = t + 7 * h)
         assertFalse(SiteHealth.wantsMoveCheck(SiteHealth.after(checked, SiteHealth.Read.FAILED, t + 8 * h), SiteHealth.Read.FAILED, t + 8 * h))
         assertTrue(SiteHealth.wantsMoveCheck(SiteHealth.after(checked, SiteHealth.Read.FAILED, t + 14 * h), SiteHealth.Read.FAILED, t + 14 * h))
+    }
+
+    private fun game(n: Int, time: String = "1:00 PM ET", live: Boolean = false) =
+        ListItem("Team $n vs Team ${n + 1}", "", "https://x.example/g/$n", null, time, "", live, null)
+    private fun channel(n: Int) = ListItem("Channel $n", "", "https://y.example/c/$n", null, "", "", false, null)
+
+    @Test fun channelTilesDontReplaceAGameList() {
+        val games = (1..51).map { game(it) }
+        val channels = (1..8).map { channel(it) }
+        assertFalse(SiteMoves.sameKind(games, channels))
+        assertTrue(SiteMoves.sameKind(games, listOf(channel(1), game(9, time = "", live = true))))
+        assertTrue(SiteMoves.sameKind(games, listOf(game(3, time = "Nov 29 3:30 PM"))))
+    }
+
+    @Test fun sameKindEdgeCases() {
+        assertFalse(SiteMoves.sameKind((1..3).map { game(it) }, emptyList()))
+        // Nothing saved to compare: be careful, only a game list counts.
+        assertFalse(SiteMoves.sameKind(emptyList(), listOf(channel(1))))
+        assertTrue(SiteMoves.sameKind(emptyList(), listOf(game(1))))
+        // An always-on channel list can move to another channel list.
+        assertTrue(SiteMoves.sameKind((1..4).map { channel(it) }, (1..5).map { channel(it) }))
+        // A start time alone counts as a game.
+        assertTrue(SiteMoves.timed(ListItem("A v B", "", "https://x.example/1", 1_000L, "", "", false, null)))
+        assertFalse(SiteMoves.timed(channel(2)))
     }
 
     @Test fun readKinds() {
