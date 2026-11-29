@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
  * - the read failed (or came back empty 3 times over 12 h): look where the old address goes now, and which of the
  *   site's name on other endings ([SiteKey.candidates]) answers; read the old address once more first (events now:
  *   no move); then try up to [MAX_TRIALS] of them as a real list read in the hidden browser ([ListReads.probe]); the
- *   first whose events look like the old list's ([sameKind]) becomes the site's new domain.
+ *   first whose events look like the old list's ([SiteHealth.sameKind]) becomes the site's new domain.
  * Lists are never removed here; a site that keeps failing with no move found is shown as "Not working" ([SiteHealth]).
  * A failed read while the internet itself is down doesn't count.
  */
@@ -46,7 +46,7 @@ object SiteMoves {
         work.execute {
             try {
                 val now = System.currentTimeMillis()
-                if (read == SiteHealth.Read.FAILED && offlineError(result.error)) {
+                if (read == SiteHealth.Read.FAILED && SiteHealth.offlineError(result.error)) {
                     Report.log("Site check: not counting $site's failed read (no internet at that moment)")
                     return@execute
                 }
@@ -117,7 +117,7 @@ object SiteMoves {
                     Report.log("Site check: ${Report.host(url)} has no events (${r.error ?: "empty"})")
                     tryNext(app, listId, site, trials.drop(1), tried + 1)
                 }
-                !sameKind(before, r.items) -> {
+                !SiteHealth.sameKind(before, r.items) -> {
                     Report.log("Site check: ${Report.host(url)} shows ${r.items.size} items but none with a time or live mark; not the same list")
                     tryNext(app, listId, site, trials.drop(1), tried + 1)
                 }
@@ -127,30 +127,6 @@ object SiteMoves {
                 }
             }
         }
-    }
-
-    /**
-     * A failed read caused by the box having no internet at that moment (e.g. just woken up), not by the site.
-     * The later [Pinger] check can miss this because the connection is back by then (2026-11-29). Pure; unit tested.
-     */
-    internal fun offlineError(error: String?): Boolean {
-        val e = error ?: return false
-        return OFFLINE_ERRORS.any { e.contains(it, ignoreCase = true) }
-    }
-    private val OFFLINE_ERRORS = listOf("ERR_INTERNET_DISCONNECTED", "ERR_NETWORK_CHANGED", "ERR_NETWORK_IO_SUSPENDED")
-
-    /** An event with a start time, time text or live mark (a game), not an always-on channel tile. */
-    internal fun timed(i: ListItem): Boolean = i.startMillis != null || i.timeText.isNotBlank() || i.liveHint
-
-    /**
-     * Whether a trial read looks like the same kind of list as the old one. Pure; unit tested. A list of games must
-     * be replaced by a list with at least one game in it (thetvapp.su's 8 channel tiles replaced 51 games on
-     * 2026-11-28). With no saved events to compare, a game list is required too: moving is the risky choice.
-     */
-    internal fun sameKind(before: List<ListItem>, after: List<ListItem>): Boolean {
-        if (after.isEmpty()) return false
-        val oldGames = before.isEmpty() || before.any(::timed)
-        return !oldGames || after.any(::timed)
     }
 
     /** Main thread: move every list on [oldSite] to [newHost], carry the site's memory over, and read them again. */

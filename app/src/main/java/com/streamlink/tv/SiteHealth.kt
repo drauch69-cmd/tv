@@ -157,4 +157,30 @@ object SiteHealth {
             .put("mc", e.moveCheckAt).put("mf", e.movedFrom).put("ma", e.movedAt))
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, o.toString()).apply()
     }
+
+    // Rules for site moves; kept here (no Android parts) so unit tests can load them.
+
+    /**
+     * A failed read caused by the box having no internet at that moment (e.g. just woken up), not by the site.
+     * The later [Pinger] check can miss this because the connection is back by then (2026-11-29). Pure; unit tested.
+     */
+    internal fun offlineError(error: String?): Boolean {
+        val e = error ?: return false
+        return OFFLINE_ERRORS.any { e.contains(it, ignoreCase = true) }
+    }
+    private val OFFLINE_ERRORS = listOf("ERR_INTERNET_DISCONNECTED", "ERR_NETWORK_CHANGED", "ERR_NETWORK_IO_SUSPENDED")
+
+    /** An event with a start time, time text or live mark (a game), not an always-on channel tile. */
+    internal fun timed(i: ListItem): Boolean = i.startMillis != null || i.timeText.isNotBlank() || i.liveHint
+
+    /**
+     * Whether a trial read looks like the same kind of list as the old one. Pure; unit tested. A list of games must
+     * be replaced by a list with at least one game in it (thetvapp.su's 8 channel tiles replaced 51 games on
+     * 2026-11-28). With no saved events to compare, a game list is required too: moving is the risky choice.
+     */
+    internal fun sameKind(before: List<ListItem>, after: List<ListItem>): Boolean {
+        if (after.isEmpty()) return false
+        val oldGames = before.isEmpty() || before.any(::timed)
+        return !oldGames || after.any(::timed)
+    }
 }

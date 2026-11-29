@@ -124,29 +124,29 @@ class SiteMovesTest {
     @Test fun channelTilesDontReplaceAGameList() {
         val games = (1..51).map { game(it) }
         val channels = (1..8).map { channel(it) }
-        assertFalse(SiteMoves.sameKind(games, channels))
-        assertTrue(SiteMoves.sameKind(games, listOf(channel(1), game(9, time = "", live = true))))
-        assertTrue(SiteMoves.sameKind(games, listOf(game(3, time = "Nov 29 3:30 PM"))))
+        assertFalse(SiteHealth.sameKind(games, channels))
+        assertTrue(SiteHealth.sameKind(games, listOf(channel(1), game(9, time = "", live = true))))
+        assertTrue(SiteHealth.sameKind(games, listOf(game(3, time = "Nov 29 3:30 PM"))))
     }
 
     @Test fun offlineErrorsDontCount() {
-        assertTrue(SiteMoves.offlineError("Could not open the page (net::ERR_INTERNET_DISCONNECTED)"))
-        assertTrue(SiteMoves.offlineError("net::ERR_NETWORK_CHANGED"))
+        assertTrue(SiteHealth.offlineError("Could not open the page (net::ERR_INTERNET_DISCONNECTED)"))
+        assertTrue(SiteHealth.offlineError("net::ERR_NETWORK_CHANGED"))
         // A dead domain is a real sign of a move: still counted.
-        assertFalse(SiteMoves.offlineError("Could not open the page (net::ERR_NAME_NOT_RESOLVED)"))
-        assertFalse(SiteMoves.offlineError(null))
+        assertFalse(SiteHealth.offlineError("Could not open the page (net::ERR_NAME_NOT_RESOLVED)"))
+        assertFalse(SiteHealth.offlineError(null))
     }
 
     @Test fun sameKindEdgeCases() {
-        assertFalse(SiteMoves.sameKind((1..3).map { game(it) }, emptyList()))
+        assertFalse(SiteHealth.sameKind((1..3).map { game(it) }, emptyList()))
         // Nothing saved to compare: be careful, only a game list counts.
-        assertFalse(SiteMoves.sameKind(emptyList(), listOf(channel(1))))
-        assertTrue(SiteMoves.sameKind(emptyList(), listOf(game(1))))
+        assertFalse(SiteHealth.sameKind(emptyList(), listOf(channel(1))))
+        assertTrue(SiteHealth.sameKind(emptyList(), listOf(game(1))))
         // An always-on channel list can move to another channel list.
-        assertTrue(SiteMoves.sameKind((1..4).map { channel(it) }, (1..5).map { channel(it) }))
+        assertTrue(SiteHealth.sameKind((1..4).map { channel(it) }, (1..5).map { channel(it) }))
         // A start time alone counts as a game.
-        assertTrue(SiteMoves.timed(ListItem("A v B", "", "https://x.example/1", 1_000L, "", "", false, null)))
-        assertFalse(SiteMoves.timed(channel(2)))
+        assertTrue(SiteHealth.timed(ListItem("A v B", "", "https://x.example/1", 1_000L, "", "", false, null)))
+        assertFalse(SiteHealth.timed(channel(2)))
     }
 
     @Test fun readKinds() {

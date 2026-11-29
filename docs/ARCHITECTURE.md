@@ -406,7 +406,7 @@ Home featured card: the photo covers the whole card (260 dp tall, about 3.3:1 on
   only) answers a request (6 at a time, 4 s; 2xx/403/503, or a redirect to the same name); up to 3 are trial-read in the
   hidden browser (`ListReads.probe`, run only when no list read waits, held during video like reads). First the old
   address is probe-read once more (events now: "reads fine again; not moving"). The first trial whose events look like the old
-  list's (`SiteMoves.sameKind`: a list of games, i.e. items with a time or live mark, needs at least one game; no saved events
+  list's (`SiteHealth.sameKind`: a list of games, i.e. items with a time or live mark, needs at least one game; no saved events
   counts as a game list) wins: `SavedLists.moveSite` (`SiteMove.apply`: paths, names, ranks, sports kept; no duplicate addresses), `HostMemory.rename`
   (SiteMemory, SiteHabits, LearnedShapes entries follow), `SiteHealth.moved`, the moved lists are read again. Report lines:
   "Site check: …", "Moved: old → new (n lists; why)". "Not working" (`SiteHealth.notWorking`): 3+ failed loads in a row over
