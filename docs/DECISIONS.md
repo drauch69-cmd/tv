@@ -4,6 +4,11 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Home empty right after kickoff** (2026-12-13, build 325 report + user's go on option 1): ESPN was checked at 12:00:44,
+  before the noon NFL kickoffs, so no NFL game was live and the next NFL check was 5 min away; Live games and the
+  featured card stayed empty though the lists had streams. Now a league also gets the 30 s checks when a game starts
+  within 10 min or is past its start but still "not started" at ESPN (up to 60 min). Unit tests only; not tested on
+  the TV. Check: at the next kickoff, home fills within about 30 s.
 - **Wrong site move: thetvapp.plus → thetvapp.su** (2026-11-29, user's go): on 11-28 two quiet (no games) reads started
   a move check; the check didn't re-read the old site (which had 51 games a moment later) and accepted thetvapp.su,
   a different page of 8 channel tiles, so all 3 thetvapp lists moved there. Fix: empty reads start a move check only

@@ -646,9 +646,21 @@ object ScoreFeed {
         val fail = lastFail[league]
         if (fail != null && (ok == null || fail > ok)) return now - fail >= BACKOFF_MS
         if (ok == null) return true
-        val live = todayByLeague[league]?.any { it.state == "in" } == true
-        return now - ok >= if (live) LIVE_MS else IDLE_MS
+        val quick = quickChecks(todayByLeague[league] ?: emptyList(), now)
+        return now - ok >= if (quick) LIVE_MS else IDLE_MS
     }
+
+    /**
+     * Pure: does this league get the quick (30 s) score checks? Yes while a game is live, and also around kickoff
+     * (user, 2026-12-13): a game starting within [KICKOFF_EARLY_MS], or past its start time but still "not started"
+     * at ESPN (up to [KICKOFF_LATE_MS]). Before, a league with no live game waited 5 min, so home stayed empty for
+     * up to 5 min after kickoff.
+     */
+    fun quickChecks(games: List<Game>, now: Long): Boolean = games.any {
+        it.state == "in" || (it.state == "pre" && now >= it.startMillis - KICKOFF_EARLY_MS && now <= it.startMillis + KICKOFF_LATE_MS)
+    }
+    const val KICKOFF_EARLY_MS = 10 * 60_000L
+    const val KICKOFF_LATE_MS = 60 * 60_000L
 
     private fun isFutureDue(league: String, now: Long): Boolean {
         val ok = futureOk[league]
