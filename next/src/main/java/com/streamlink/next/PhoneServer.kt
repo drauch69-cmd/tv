@@ -161,6 +161,9 @@ object PhoneServer {
                 json(out, listsJson())
             }
             r.method == "POST" && api == "lists/remove" -> { Lists.remove(body(r).optString("id")); json(out, listsJson()) }
+            r.method == "POST" && api == "lists/move" -> { Lists.applyMove(body(r).optString("site")); json(out, listsJson()) }
+            r.method == "POST" && api == "lists/dismiss" -> { Lists.dismiss(body(r).optString("site")); json(out, listsJson()) }
+            r.method == "POST" && api == "lists/remove_site" -> { Lists.removeSite(body(r).optString("site")); json(out, listsJson()) }
             r.method == "POST" && api == "lists/rename" -> {
                 val b = body(r)
                 Lists.rename(b.optString("id"), b.optString("name"), b.optString("url").ifBlank { null }, if (b.has("sports")) sportsOf(b) else null)
@@ -218,7 +221,11 @@ object PhoneServer {
                 .put("readAt", c?.readAt ?: 0).put("reading", Lists.isReading(l.id))
                 .put("error", c?.result?.error?.takeIf { !c.result.noEvents } ?: ""))
         }
-        return JSONObject().put("lists", a)
+        val sug = JSONArray()
+        Lists.suggestions().forEach { s ->
+            sug.put(JSONObject().put("site", s.site).put("kind", s.kind).put("to", s.to))
+        }
+        return JSONObject().put("lists", a).put("suggestions", sug)
     }
 
     /** A StreamLink Sports settings backup (zip): its saved lists are added (addresses already saved are skipped). */

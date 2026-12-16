@@ -12,6 +12,9 @@ import com.streamlink.core.ListResult
 import com.streamlink.core.ListStatus
 import com.streamlink.core.SavedList
 import com.streamlink.core.SavedListsJson
+import com.streamlink.core.SiteKey
+import com.streamlink.core.SiteMove
+import com.streamlink.core.SiteSuggest
 import com.streamlink.core.UrlText
 import com.streamlink.core.log.Area
 import com.streamlink.core.recipes.RecipeBook
@@ -56,19 +59,22 @@ object Lists {
     // ---- which reads happen: a timer, back-off for failing lists, skip lists with nothing on ----
 
     private const val TICK_MS = 60_000L
-    /** Bad reads in a row per list (failed or no events) and when the last one was. Saved in settings "list_backoff". */
-    private val bad = HashMap<String, Pair<Int, Long>>()
+    private const val HOUR_MS = 60 * 60_000L
+    /** Bad reads in a row per list (failed or no events), when the last one was, and when the first of the run was. */
+    private data class Bad(val streak: Int, val lastAt: Long, val firstAt: Long)
+    /** Saved in settings "list_backoff" as [streak, lastAt, firstAt] per list. */
+    private val bad = HashMap<String, Bad>()
     private val note = HashMap<String, String>()
     private val ticker = object : Runnable { override fun run() { refreshDue(); main.postDelayed(this, TICK_MS) } }
 
     private fun loadBackoff() {
         val o = Graph.settings.obj("list_backoff") ?: return
-        o.keys().forEach { k -> o.optJSONArray(k)?.let { a -> bad[k] = a.optInt(0) to a.optLong(1) } }
+        o.keys().forEach { k -> o.optJSONArray(k)?.let { a -> bad[k] = Bad(a.optInt(0), a.optLong(1), a.optLong(2, a.optLong(1))) } }
     }
 
     private fun saveBackoff() {
         val o = JSONObject()
-        bad.forEach { (k, v) -> o.put(k, org.json.JSONArray().put(v.first).put(v.second)) }
+        bad.forEach { (k, v) -> o.put(k, JSONArray().put(v.streak).put(v.lastAt).put(v.firstAt)) }
         Graph.settings.set("list_backoff", o)
     }
 
@@ -92,7 +98,8 @@ object Lists {
             val readAt = c?.readAt ?: 0L
             if (readAt > 0 && now - readAt < ListReadLogic.nextReadDelay(items, now)) return@forEach
             val host = com.streamlink.core.UrlText.host(l.url)
-            val (streak, lastBad) = bad[l.id] ?: (0 to 0L)
+            val streak = bad[l.id]?.streak ?: 0
+            val lastBad = bad[l.id]?.lastAt ?: 0L
             val wait = ListReadLogic.backoffMs(streak)
             if (wait > 0 && now - lastBad < wait) {
                 return@forEach noteOnce(l.id, "List: holding $host ($streak bad reads in a row; next try in ${(wait - (now - lastBad)) / 60_000 + 1} min)")
@@ -204,7 +211,17 @@ object Lists {
     private fun done(id: String, r: ListResult) {
         reader = null
         readingId = null
-        if (ListReadLogic.isBad(r)) bad[id] = ((bad[id]?.first ?: 0) + 1) to System.currentTimeMillis() else bad.remove(id)
+        val now = System.currentTimeMillis()
+        val list = get(id)
+        if (ListReadLogic.isBad(r)) {
+            val prev = bad[id]
+            val b = Bad((prev?.streak ?: 0) + 1, now, prev?.firstAt ?: now)
+            bad[id] = b
+            if (list != null && SiteSuggest.notWorking(b.streak, b.firstAt, now)) suggestBroken(list.url, b, now)
+        } else {
+            bad.remove(id)
+            if (list != null) clearBroken(list.url)
+        }
         saveBackoff()
         if (ListCachePolicy.shouldSave(r)) {
             loadCache()
@@ -213,6 +230,72 @@ object Lists {
         }
         changed()
         next()
+    }
+
+    // ---- site suggestions (never acted on by themselves: the user moves, keeps or removes) ----
+
+    private const val SUGGEST_KEY = "site_suggest"
+
+    /**
+     * Suggestions on the phone page: "moved" (a site's address changed; nothing emits these yet, because ListReader
+     * replaces the landed address with the list's own address, so SiteSuggest.movedTo never sees a move) and "broken"
+     * (its lists keep failing).
+     */
+    fun suggestions(): List<SiteSuggest.Entry> = SiteSuggest.all(Graph.settings.string(SUGGEST_KEY))
+
+    private fun suggestBroken(url: String, b: Bad, now: Long) {
+        val site = SiteKey.ofUrl(url) ?: return
+        val doc = Graph.settings.string(SUGGEST_KEY)
+        if (SiteSuggest.all(doc).any { it.site == site }) return
+        Graph.settings.set(SUGGEST_KEY, SiteSuggest.put(doc, site, SiteSuggest.BROKEN, "", now))
+        Graph.log(Area.LIST, "Site check: $site isn't working (${b.streak} bad reads in a row since ${(now - b.firstAt) / HOUR_MS} h)")
+        changed()
+    }
+
+    /** A good read: the site is working, so a "broken" suggestion for it goes. */
+    private fun clearBroken(url: String) {
+        val site = SiteKey.ofUrl(url) ?: return
+        val doc = Graph.settings.string(SUGGEST_KEY)
+        if (SiteSuggest.all(doc).none { it.site == site && it.kind == SiteSuggest.BROKEN }) return
+        Graph.settings.set(SUGGEST_KEY, SiteSuggest.remove(doc, site))
+        changed()
+    }
+
+    /** The user accepts a "moved" suggestion: every list of the site gets the new address and is read again. */
+    fun applyMove(site: String) {
+        val doc = Graph.settings.string(SUGGEST_KEY)
+        val s = SiteSuggest.all(doc).firstOrNull { it.site == site && it.kind == SiteSuggest.MOVED } ?: return
+        val before = all()
+        val res = SiteMove.apply(before, site, s.to)
+        val ids = before.zip(res.lists).filter { (a, b) -> a.url != b.url }.map { (_, b) -> b.id }
+        if (ids.isNotEmpty()) save(res.lists)
+        Graph.settings.set(SUGGEST_KEY, SiteSuggest.remove(doc, site))
+        main.post { ids.forEach { bad.remove(it) }; saveBackoff() }
+        ids.forEach { read(it, force = true) }
+        Graph.log(Area.LIST, "Moved: $site → ${s.to} (${res.moved} lists; by the user)")
+        changed()
+    }
+
+    /** The user ignores a suggestion. Ignoring a "broken" one starts that site's bad-read count again. */
+    fun dismiss(site: String) {
+        val doc = Graph.settings.string(SUGGEST_KEY)
+        val kind = SiteSuggest.all(doc).firstOrNull { it.site == site }?.kind
+        Graph.settings.set(SUGGEST_KEY, SiteSuggest.remove(doc, site))
+        if (kind == SiteSuggest.BROKEN) {
+            val ids = all().filter { SiteKey.ofUrl(it.url) == site }.map { it.id }
+            main.post { ids.forEach { bad.remove(it) }; saveBackoff() }
+        }
+        changed()
+    }
+
+    /** The user removes a site: every list of it goes, and its suggestion with them. */
+    fun removeSite(site: String) {
+        val ids = all().filter { SiteKey.ofUrl(it.url) == site }.map { it.id }
+        ids.forEach { remove(it) }
+        Graph.settings.set(SUGGEST_KEY, SiteSuggest.remove(Graph.settings.string(SUGGEST_KEY), site))
+        main.post { ids.forEach { bad.remove(it) }; saveBackoff() }
+        Graph.log(Area.LIST, "Removed $site (${ids.size} lists; by the user)")
+        changed()
     }
 
     // ---- recipes ----

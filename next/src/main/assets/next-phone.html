@@ -171,9 +171,18 @@ async function toggleSport(id, k) {
   const s = l.sports.includes(k) ? l.sports.filter(x => x !== k) : l.sports.concat(k);
   drawLists(await post('lists/rename', {id, name: l.name, sports: s}));
 }
+function drawSuggestions(list) {
+  return list.map(s => {
+    const site = esc(s.site);
+    if (s.kind === 'moved') return '<div class="fact"><span>' + site + ' seems to have moved to <b>' + esc(s.to) + '</b>.</span><span>' +
+      '<button onclick="moveSite(\'' + site + '\')">Move my lists</button> <button onclick="dismissSite(\'' + site + '\')">Ignore</button></span></div>';
+    return '<div class="fact"><span><b>' + site + '</b> isn\'t working (its lists keep failing).</span><span>' +
+      '<button onclick="removeSite(\'' + site + '\')">Remove its lists</button> <button onclick="dismissSite(\'' + site + '\')">Keep</button></span></div>';
+  }).join('');
+}
 function drawLists(j) {
   shownLists = j.lists;
-  $('lists').innerHTML = (j.lists.length ? '' : '<div class="msg">No lists yet.</div>') + j.lists.map(l =>
+  $('lists').innerHTML = drawSuggestions(j.suggestions || []) + (j.lists.length ? '' : '<div class="msg">No lists yet.</div>') + j.lists.map(l =>
     '<div class="fact"><span><b>' + esc(l.name) + '</b><br><span class="msg">' +
     (l.reading ? 'reading…' : (l.error ? '<span class="warn">' + esc(l.error) + '</span>' : l.events + ' events, ' + l.live + ' live · ' + ago(l.readAt))) +
     '</span><br>' + chips(l.id, l.sports, 'toggleSport') + '</span><span>' +
@@ -192,6 +201,9 @@ async function addList() {
   drawLists(j);
 }
 async function removeList(id) { if (confirm('Remove this list?')) drawLists(await post('lists/remove', {id})); }
+async function moveSite(site) { drawLists(await post('lists/move', {site})); }
+async function dismissSite(site) { drawLists(await post('lists/dismiss', {site})); }
+async function removeSite(site) { if (confirm('Remove every list on ' + site + '?')) drawLists(await post('lists/remove_site', {site})); }
 async function renameList(id, name) {
   const n = prompt('New name', name); if (n === null) return;
   drawLists(await post('lists/rename', {id, name: n}));
