@@ -92,10 +92,10 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Remembered address (24 h) | ✅ | 1 | "last address still works" ~2 s | ◻ |
 | Learned habits per site + shipped habits in recipes | ✅ | 2 | "Using what worked last time" | |
 | Server memory (referer, engine) | ◻ | 2 | Fewer tries per server | |
-| Head start on focus (prefetch) | ✅ | 2 | Faster start from a focused card | |
+| Head start on focus (prefetch) | ✅ | 2 | Faster start from a focused card | ◻ |
 | Prewarm next candidate on the loading screen | ◻ | 3 | Instant switch after a failure | |
 | Page's own numbered sources ("· this site") | ◻ | 2 | Extra entries in Sources | |
-| Other sites' streams for the same game ("· other site") | ✅ | 2 | Entries in Sources | |
+| Other sites' streams for the same game ("· other site") | ✅ | 2 | Entries in Sources | ◻ |
 | AdScore bot check allowed (posamari) | ◻ (✖ still fails on the VPN) | 2 | strikeout stream found, or site's player offered | |
 | DRM licence sniffing (strikeout `cenc.mpd`) | ✂ dropped | — | DRM site offers the site's player | |
 | Frame notes when nothing found | ◻ | 1 | "Frame <host>" lines on a miss | |
@@ -114,7 +114,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Expiring access codes renewed | ◻ | 3 | "Access code expired; getting a fresh address" then plays | |
 | Player overlay: Play/Pause, Go live, Sources, Games, More | ✅ (old bar) | 1 (Games in 4) | Buttons work with the remote | |
 | Audio & quality panel | ✅ | 2 | Switch quality | |
-| Sources panel (playable, this site, other site; uses ready backups) | ✅ | 2 | Pick a source | |
+| Sources panel (playable, this site, other site; uses ready backups) | ✅ | 2 | Pick a source | ◻ part (no ready backups yet) |
 | Picked source fails → back to the stream underneath | ◻ | 2 | One Back leaves the player | |
 | Other live games tiles in the menu (6 + "+N") | ◻ | 4 | Tiles don't crowd the picture | |
 | Ping pill (shown only when yellow/red in Next) | ✅ | 2 | Pill appears on a bad connection | |
@@ -154,11 +154,11 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Memory lines | ◻ | 1 | "Memory (...)" lines | ◻ part (memory trims only) |
 | Self-updater (channel release, SHA-256, same certificate) | ✅ | 1 | Update offered and installs | ◻ (lab channel only) |
 | Go back to the last good build (new) | — | 2 | Older build installs | |
-| Settings backup / restore (zip) | ◻ | 2 | Sports backup restores into Next | |
+| Settings backup / restore (zip) | ◻ | 2 | Sports backup restores into Next | ◻ part (lists from a Sports backup only) |
 | Recipes refreshed from GitHub without a build | ✅ | 2 | Recipe change reaches the TV | |
 | Recipe file checked; bad file refused, last good copy kept (new) | — | 2 | Broken file changes nothing | |
 | Learned facts shown on the phone with "forget" (new) | — | 2 | Forget clears a habit | |
-| Diagnostics page (tunneling, delay, engines, debug inspect, demo) — phone only | ◻ (toggles in player today) | 2 | Switches act | |
+| Diagnostics page (tunneling, delay, engines, debug inspect, demo) — phone only | ◻ (toggles in player today) | 2 | Switches act | ◻ part (head start, remote inspection) |
 | Per-build checks on the phone (Pass / Fail / Not seen) (new) | — | 2 | Answers land in the report | |
 | Remote WebView inspection | ◻ always on | 1 | Off unless switched on | ◻ |
 
