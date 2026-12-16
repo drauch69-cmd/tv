@@ -27,13 +27,15 @@ class HomeActivity : Activity() {
     private lateinit var updateLine: android.widget.TextView
     private lateinit var updateButton: android.widget.TextView
     private var shownAddress: String? = null
+    private lateinit var listsRow: LinearLayout
+    private lateinit var holder: FrameLayout
+    private val redrawLists: () -> Unit = { drawLists() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val ctx = this
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Ui.BG)
             val p = Ui.dp(ctx, 48)
             setPadding(p, Ui.dp(ctx, 36), p, p)
         }
@@ -54,6 +56,10 @@ class HomeActivity : Activity() {
         card.addView(body)
         root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Ui.dp(ctx, 24) })
 
+        root.addView(Ui.text(ctx, "YOUR LISTS", Ui.Type.LABEL, Ui.TEXT2).apply { setPadding(0, Ui.dp(ctx, 28), 0, Ui.dp(ctx, 8)) })
+        listsRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        root.addView(android.widget.HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(listsRow) })
+
         updateLine = Ui.text(ctx, "", Ui.Type.META, Ui.WARN).apply { setPadding(0, Ui.dp(ctx, 16), 0, 0) }
         root.addView(updateLine)
         updateButton = Ui.button(ctx, "Check for updates") {
@@ -62,7 +68,12 @@ class HomeActivity : Activity() {
         val report = Ui.button(ctx, "What happened?", primary = false) { startActivity(Intent(ctx, ReportActivity::class.java)) }
         root.addView(Ui.row(ctx, 16, report, updateButton).apply { setPadding(0, Ui.dp(ctx, 16), 0, 0) })
 
-        setContentView(FrameLayout(ctx).apply { addView(root) })
+        holder = FrameLayout(ctx)
+        setContentView(FrameLayout(ctx).apply {
+            setBackgroundColor(Ui.BG)
+            addView(holder, FrameLayout.LayoutParams(-1, -1))
+            addView(android.widget.ScrollView(ctx).apply { addView(root) }, FrameLayout.LayoutParams(-1, -1))
+        })
         report.requestFocus()
     }
 
@@ -71,6 +82,10 @@ class HomeActivity : Activity() {
         Graph.mode = Mode.Idle
         Updater.listener = { main.post { drawUpdate() } }
         drawUpdate()
+        Lists.onChange(redrawLists)
+        Lists.attach(holder)
+        Lists.refreshStale()
+        drawLists()
         tick()
         Updater.checkIfDue(this)
     }
@@ -78,6 +93,8 @@ class HomeActivity : Activity() {
     override fun onPause() {
         super.onPause()
         Updater.listener = null
+        Lists.offChange(redrawLists)
+        Lists.detach(holder)
         main.removeCallbacksAndMessages(null)
     }
 
@@ -90,6 +107,33 @@ class HomeActivity : Activity() {
             qr.setImageBitmap(a?.let { qrBitmap(it, Ui.dp(this, 164)) })
         }
         main.postDelayed({ tick() }, 3_000)
+    }
+
+    /** One tile per saved list: its name and how many events are live now. Add lists on the phone page. */
+    private fun drawLists() {
+        val ctx = this
+        val focusedId = currentFocus?.tag as? String
+        listsRow.removeAllViews()
+        val lists = Lists.all()
+        if (lists.isEmpty()) {
+            listsRow.addView(Ui.text(ctx, "No lists yet. Add one on the phone page (Lists).", Ui.Type.BODY, Ui.TEXT2))
+            return
+        }
+        val now = System.currentTimeMillis()
+        lists.forEach { l ->
+            val items = Lists.cached(l.id)?.result?.items.orEmpty()
+            val live = items.count { com.streamlink.core.ListStatus.byTime(it, now) == com.streamlink.core.ListStatus.LIVE }
+            val note = when {
+                Lists.isReading(l.id) && items.isEmpty() -> "reading…"
+                live > 0 -> "$live live"
+                else -> "${items.size} events"
+            }
+            val tile = Ui.button(ctx, "${l.name}  ·  $note", primary = false) {
+                startActivity(Intent(ctx, ListActivity::class.java).putExtra(ListActivity.EXTRA_ID, l.id))
+            }.apply { tag = l.id }
+            listsRow.addView(tile, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(ctx, 16) })
+            if (l.id == focusedId) tile.requestFocus()
+        }
     }
 
     private fun drawUpdate() {

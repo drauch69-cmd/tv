@@ -48,6 +48,11 @@
             android:exported="false"
             android:screenOrientation="landscape" />
 
+        <activity
+            android:name=".ListActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />

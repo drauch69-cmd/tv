@@ -100,6 +100,7 @@ class NextApp : Application() {
         // Remote inspection of the hidden browser is off unless switched on in Diagnostics (review, 2026-12-16).
         if (Graph.settings.bool("debug_inspect")) WebView.setWebContentsDebuggingEnabled(true)
         PhoneServer.start(this)
+        Lists.init()
         Graph.log(Area.APP, "StreamLink Next started (build ${BuildConfig.VERSION_CODE})")
     }
 

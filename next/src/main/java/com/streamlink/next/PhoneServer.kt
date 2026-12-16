@@ -145,12 +145,42 @@ object PhoneServer {
                 Graph.log(Area.PHONE, "Phone asked to forget " + (kind ?: "everything learned"))
                 json(out, state())
             }
+            r.method == "GET" && api == "lists" -> json(out, listsJson())
+            r.method == "POST" && api == "lists/add" -> {
+                val b = body(r)
+                val url = b.optString("url").trim()
+                if (!url.startsWith("http://") && !url.startsWith("https://")) return json(out, JSONObject().put("error", "That isn't a web address."), 400)
+                Lists.add(b.optString("name"), url)
+                json(out, listsJson())
+            }
+            r.method == "POST" && api == "lists/remove" -> { Lists.remove(body(r).optString("id")); json(out, listsJson()) }
+            r.method == "POST" && api == "lists/rename" -> {
+                val b = body(r)
+                Lists.rename(b.optString("id"), b.optString("name"), b.optString("url").ifBlank { null })
+                json(out, listsJson())
+            }
+            r.method == "POST" && api == "lists/read" -> { Lists.read(body(r).optString("id"), force = true); json(out, listsJson()) }
             r.method == "POST" && api == "update" -> {
                 if (UpdateState.phase == UpdateState.Phase.READY) Updater.install(ctx) else Updater.check(ctx, manual = true)
                 json(out, JSONObject().put("ok", true))
             }
             else -> send(out, 404, "text/plain", "Not found")
         }
+    }
+
+    private fun listsJson(): JSONObject {
+        val now = System.currentTimeMillis()
+        val a = JSONArray()
+        Lists.all().forEach { l ->
+            val c = Lists.cached(l.id)
+            val items = c?.result?.items.orEmpty()
+            a.put(JSONObject().put("id", l.id).put("name", l.name).put("url", l.url)
+                .put("events", items.size)
+                .put("live", items.count { com.streamlink.core.ListStatus.byTime(it, now) == com.streamlink.core.ListStatus.LIVE })
+                .put("readAt", c?.readAt ?: 0).put("reading", Lists.isReading(l.id))
+                .put("error", c?.result?.error?.takeIf { !c.result.noEvents } ?: ""))
+        }
+        return JSONObject().put("lists", a)
     }
 
     private fun body(r: Req): JSONObject = try { JSONObject(r.body.ifBlank { "{}" }) } catch (_: Exception) { JSONObject() }

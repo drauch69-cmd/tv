@@ -31,6 +31,15 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
     <div id="sendMsg" class="msg"></div>
   </div>
 
+  <h2>Your lists</h2>
+  <div class="card">
+    <div id="lists"></div>
+    <input id="listName" placeholder="Name (optional)" autocomplete="off" style="margin-top:12px">
+    <input id="listUrl" type="url" placeholder="List page link" autocomplete="off" style="margin-top:8px">
+    <div class="row"><button onclick="addList()">Add list</button></div>
+    <div id="listMsg" class="msg"></div>
+  </div>
+
   <h2>Remote</h2>
   <div class="card row">
     <button onclick="key('play_pause')">Play / Pause</button>
@@ -104,11 +113,43 @@ async function refresh() {
   try {
     const j = await (await api('state')).json();
     drawFacts(j.facts);
+    refreshLists();
     $('build').textContent = 'Build ' + j.build + (j.update ? ' · ' + j.update : '');
     $('upd').textContent = j.updateReady ? 'Install update on TV' : 'Check for updates';
   } catch (e) {}
 }
+function ago(ms) {
+  if (!ms) return 'not read yet';
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago';
+}
+function drawLists(j) {
+  $('lists').innerHTML = (j.lists.length ? '' : '<div class="msg">No lists yet.</div>') + j.lists.map(l =>
+    '<div class="fact"><span><b>' + esc(l.name) + '</b><br><span class="msg">' +
+    (l.reading ? 'reading…' : (l.error ? '<span class="warn">' + esc(l.error) + '</span>' : l.events + ' events, ' + l.live + ' live · ' + ago(l.readAt))) +
+    '</span></span><span>' +
+    '<button onclick="readList(\'' + esc(l.id) + '\')">Read</button> ' +
+    '<button onclick="renameList(\'' + esc(l.id) + '\', \'' + esc(l.name).replace(/'/g, '') + '\')">Rename</button> ' +
+    '<button onclick="removeList(\'' + esc(l.id) + '\')">Remove</button></span></div>').join('');
+}
+async function post(path, body) { return (await api(path, {method: 'POST', body: JSON.stringify(body)})).json(); }
+async function refreshLists() { try { drawLists(await (await api('lists')).json()); } catch (e) {} }
+async function addList() {
+  const url = $('listUrl').value.trim(); if (!url) return;
+  const j = await post('lists/add', {name: $('listName').value.trim(), url});
+  if (j.error) { $('listMsg').innerHTML = '<span class="warn">' + esc(j.error) + '</span>'; return; }
+  $('listUrl').value = ''; $('listName').value = '';
+  $('listMsg').innerHTML = '<span class="ok">Added. The TV is reading it.</span>';
+  drawLists(j);
+}
+async function removeList(id) { if (confirm('Remove this list?')) drawLists(await post('lists/remove', {id})); }
+async function renameList(id, name) {
+  const n = prompt('New name', name); if (n === null) return;
+  drawLists(await post('lists/rename', {id, name: n}));
+}
+async function readList(id) { drawLists(await post('lists/read', {id})); }
 async function update() { await api('update', {method: 'POST'}); setTimeout(refresh, 1500); }
 hello();
+setInterval(() => { if ($('main').style.display === 'block') refreshLists(); }, 5000);
 </script>
 </body></html>
