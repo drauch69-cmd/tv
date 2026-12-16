@@ -2,6 +2,8 @@
 
 Read this before working in this repo. It is the source of truth for how the app works and how to work here.
 Decisions, reversals and open items live in `docs/DECISIONS.md`. Read it too.
+**Rebuild in progress (2026-12-16):** "StreamLink Next" is being built on a new foundation in the Lab slot; Sports
+stays the working app. Plan, gates and rules: `docs/rebuild/PLAN.md`; features to keep: `docs/rebuild/CHECKLIST.md`.
 
 **Keep these files current.** A change that alters behavior, structure, commands or rules updates
 this file, `docs/ARCHITECTURE.md` (mechanism detail) or `docs/DECISIONS.md` in the same commit. A decision the user makes, or an item that opens or
@@ -36,8 +38,7 @@ distributed.
    been tested on the TV.
 
 In practice:
-- When a helper is used: Haiku for small, precisely specified changes in one file, Sonnet for behavior changes across
-  files. Every brief names: clone and branch, exact files and functions, expected behavior, tests to add, a short report
+- When a helper is used: Haiku only (user, 2026-12-16). Every brief names: clone and branch, exact files and functions, expected behavior, tests to add, a short report
   format. Helpers read this file automatically; also point them at `docs/DECISIONS.md` when relevant.
 - Review before merging: read risky diff hunks, run the JS harnesses yourself when assets change, and take the
   helper's own caveats seriously (they are usually right).
@@ -88,13 +89,20 @@ need** (search it by class name); do not load it whole. Keep this file short: ne
   ask it and listen, they never own an `IndexReader`. List recipes for the user's TV go on `sports` (`recipes.json`).
 - Screens: `MainActivity` (home: Live games row with RedZone first, Sports row, top bar Your lists / Send a link),
   `ListsActivity`, `ListActivity`, `SportActivity`, `StreamsActivity`, `WaitingActivity`; phone page `assets/phone.html`.
+- `core/` (Gradle `:core`): Next's pure rules, no Android code (recovery ladder, event log, stores, recipe check, ported
+  pure helpers). Sports does not use it. See `core/README.md`.
 - Pure, unit-tested logic sits in small Kotlin files (`HomeModel`, `HomeFeed`, `Games`, `ScoreStatus`, `BackupLogic`...);
   page scripts in `assets/*.js`.
 
 ## Testing
 
 - Unit tests run in CI on every push (the only Android build available; there is no local Android SDK).
-- JS harnesses (run when an asset script changes; `NODE_PATH=/opt/npm-tools/node_modules`):
+- `:core` (Next's pure rules, `core/`) builds and tests HERE with plain Gradle: `gradle -p core test`. Run it before
+  every push that touches `core/`. Results: `core/build/test-results/test/`.
+- CI also runs the JS harnesses in their own job (`harnesses`; red on failure, never blocks the APK).
+- JS harnesses (run when an asset script changes; they need puppeteer: `npm i puppeteer puppeteer-core` with
+  `PUPPETEER_SKIP_DOWNLOAD=1` in the scratchpad, then `NODE_PATH=<that>/node_modules` and
+  `CHROME`/`PUPPETEER_EXECUTABLE_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`):
   `app/src/test/js/check-list-extract.js`, `app/src/test/js/start/check-player-start.js`,
   `app/src/test/js/links/check-source-switch.js`, `app/src/test/js/check-list-expand.js`,
   `app/src/test/js/links/check-page-sources.js`.

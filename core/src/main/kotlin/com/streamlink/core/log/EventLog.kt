@@ -1,0 +1,90 @@
+package com.streamlink.core.log
+
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * Which part of the app wrote a line. The short [tag] starts every report line ("[FIND] Stream seen after 4.2 s"), so
+ * agents can search a report by area.
+ */
+enum class Area(val tag: String) {
+    APP("APP"), FIND("FIND"), CHECK("CHECK"), PLAY("PLAY"), RESCUE("RESCUE"), LIST("LIST"), SCORES("SCORES"),
+    HOME("HOME"), PHONE("PHONE"), NET("NET"), UPDATE("UPDATE"), CRASH("CRASH"), MEMORY("MEMORY"), TIMING("TIMING"),
+}
+
+/** One report line. [at] is wall-clock milliseconds. */
+data class LogEvent(val at: Long, val area: Area, val text: String)
+
+/**
+ * The app's one event log (StreamLink Next). Every part of the app writes here; the "What happened?" report is a
+ * rendering of it ([ReportText]). Thread-safe, bounded (oldest lines drop first), no Android code: the Android side
+ * only adds file saving.
+ *
+ * A "play" starts with [startPlay]: the report the user copies shows the lines since the last start, plus the pinned
+ * lines (last exit, crash) that must survive a new play.
+ */
+class EventLog(private val capacity: Int = 3_000, private val clock: () -> Long = System::currentTimeMillis) {
+    private val lines = ArrayDeque<LogEvent>()
+    private val pinned = ArrayList<LogEvent>()
+    private val once = HashSet<String>()
+    private var playStart = 0L
+
+    @Synchronized fun add(area: Area, text: String): LogEvent {
+        val e = LogEvent(clock(), area, text.replace('\n', ' '))
+        lines.addLast(e)
+        while (lines.size > capacity) lines.removeFirst()
+        return e
+    }
+
+    /** Adds the line only the first time [key] is seen in this app run (e.g. a playlist fix per tag). */
+    @Synchronized fun addOnce(key: String, area: Area, text: String): Boolean {
+        if (!once.add(key)) return false
+        add(area, text)
+        return true
+    }
+
+    /** A line kept at the top of every report until [clearPinned] (crash records, last exit). */
+    @Synchronized fun pin(area: Area, text: String) { pinned.add(LogEvent(clock(), area, text)) }
+
+    @Synchronized fun clearPinned() = pinned.clear()
+
+    /** A new play: the report starts here. */
+    @Synchronized fun startPlay() { playStart = clock() }
+
+    /** The pinned lines, then this play's lines. */
+    @Synchronized fun currentPlay(): List<LogEvent> = pinned.toList() + lines.filter { it.at >= playStart }
+
+    @Synchronized fun all(): List<LogEvent> = pinned.toList() + lines.toList()
+}
+
+/** Turns log lines into the text the user copies. */
+object ReportText {
+    private val CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+    fun line(e: LogEvent, zone: ZoneId): String =
+        CLOCK.format(Instant.ofEpochMilli(e.at).atZone(zone)) + " [" + e.area.tag + "] " + e.text
+
+    fun render(events: List<LogEvent>, zone: ZoneId, header: List<String> = emptyList()): String =
+        (header + events.map { line(it, zone) }).joinToString("\n")
+}
+
+/**
+ * Removes addresses from report text for "Copy for Claude" (the user's privacy rule: report lines with only the
+ * addresses removed). Each distinct address becomes "<address N>" with its host kept as "<address N: host>" only when
+ * [keepHosts] is set. The same address keeps the same number throughout one text, so lines stay comparable.
+ */
+object Redact {
+    private val URL = Regex("""\bhttps?://[^\s"'<>)\]]+""", RegexOption.IGNORE_CASE)
+
+    fun addresses(text: String, keepHosts: Boolean = false): String {
+        val seen = LinkedHashMap<String, Int>()
+        return URL.replace(text) { m ->
+            val n = seen.getOrPut(m.value) { seen.size + 1 }
+            if (!keepHosts) "<address $n>"
+            else "<address $n: ${hostOf(m.value)}>"
+        }
+    }
+
+    private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore(':')
+}

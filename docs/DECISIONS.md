@@ -4,6 +4,12 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Rebuild Phase 0** (2026-12-16, user's go): done in this session: plan + gates (`docs/rebuild/PLAN.md`), feature
+  checklist (`docs/rebuild/CHECKLIST.md`), sample rules (`docs/rebuild/SAMPLES.md`; the repo is public, so only
+  sanitized fixtures), `:core` module (208 tests, run locally with `gradle -p core test`; CI runs `:core:test`), JS
+  harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
+  `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
+  release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
 - **Review fixes on lab** (2026-12-15, user's go: "do all the fixes you think are worth it, push to lab"): from three
   code reviews. Audio errors with tunneling off no longer loop on "play without tunneling"; failed piece connections
   are always closed; piece read timeout 30 s -> 10 s (a hung piece is retried before the 20 s stall check reloads the
@@ -394,6 +400,12 @@ file's git history (commit 3680843 and earlier).
 Reminder: lay out options and get a "go" before starting any of these.
 
 ## Decisions (do not undo without asking)
+- **Rebuild on a new foundation: "StreamLink Next"** (user, 2026-12-16, after a five-role review). Built piece by piece in
+  the Lab slot; Sports stays the working app (urgent fixes only, copied into Next) until Next passes the gates in
+  `docs/rebuild/PLAN.md`. Feature list to keep: `docs/rebuild/CHECKLIST.md`. Cuts accepted: DRM unlocking dropped (those
+  sites use the site's own player); site moves only suggested on the phone, never automatic; the clean player merged into
+  the one player. Screens: three TV screens (Home, Browse, Player) accepted, keeping the polished looks and the
+  featured card. Helpers, if used, run on Haiku. Phase 0 (checklist, harnesses in CI, `:core` module) started the same day.
 - **Work moves to Claude Code** (user, 2026-12-15): new sessions start from this repo on `sports`. The claude.ai "Stream link"
   project is an archive; its handoff notes are all built or counted as done. Pushing any branch needs the user's OK.
 - **Player "other games" tiles** (user, 2026-11-21): 2 columns, up to 6 bigger game tiles plus a "+N more live"

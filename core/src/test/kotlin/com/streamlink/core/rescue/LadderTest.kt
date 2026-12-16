@@ -1,0 +1,77 @@
+package com.streamlink.core.rescue
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LadderTest {
+    @Test fun everyOrderEndsInGiveUpExceptBehindLive() {
+        for (f in Failure.values()) {
+            val o = Ladder.order(f)
+            if (f == Failure.BEHIND_LIVE) continue
+            assertEquals("$f", RescueStep.GIVE_UP, o.last())
+        }
+        assertEquals(RescueStep.JUMP_TO_LIVE, Ladder.order(Failure.BEHIND_LIVE, behindLiveAgain = true).last())
+    }
+
+    @Test fun noOrderRepeatsAStep() {
+        for (f in Failure.values()) for (again in listOf(false, true)) for (c in listOf(false, true)) {
+            val o = Ladder.order(f, again, c)
+            assertEquals("$f", o.size, o.toSet().size)
+        }
+    }
+
+    @Test fun refusedPiecesReloadOnlyWhenNotCorroborated() {
+        assertTrue(RescueStep.RELOAD_ONCE in Ladder.order(Failure.PIECES_REFUSED, corroboratedRefusal = false))
+        assertFalse(RescueStep.RELOAD_ONCE in Ladder.order(Failure.PIECES_REFUSED, corroboratedRefusal = true))
+    }
+
+    @Test fun piecesFailingNeverReloadsBeforeOtherSources() {
+        val o = Ladder.order(Failure.PIECES_FAILING)
+        assertTrue(o.indexOf(RescueStep.READY_BACKUP) < o.indexOf(RescueStep.RELOAD_PAGE))
+        assertTrue(o.indexOf(RescueStep.OTHER_SITE) < o.indexOf(RescueStep.RELOAD_PAGE))
+    }
+
+    @Test fun networkBlockStopsReloadsAndReasks() {
+        val f = Facts(networkBlocked = true, brokenSecureOnPieceHost = true, mainReasksLeft = true)
+        assertFalse(Ladder.applies(RescueStep.RELOAD_PAGE, f))
+        assertFalse(Ladder.applies(RescueStep.REASK_MAIN, f))
+    }
+
+    @Test fun refererCyclingStopsForAKnownRefusingHost() {
+        val f = Facts(http = 403, moreReferers = true)
+        assertTrue(Ladder.applies(RescueStep.NEXT_REFERER, f))
+        assertFalse(Ladder.applies(RescueStep.NEXT_REFERER, f.copy(hostKnownRefused = true)))
+        assertFalse(Ladder.applies(RescueStep.NEXT_REFERER, f.copy(playing = true)))
+    }
+
+    @Test fun renewOnlyForAPlayingSignedAddress() {
+        val f = Facts(http = 403, playing = true, signedAddress = true, canRenew = true)
+        assertTrue(Ladder.applies(RescueStep.RENEW_LINK, f))
+        assertFalse(Ladder.applies(RescueStep.RENEW_LINK, f.copy(playing = false)))
+    }
+
+    @Test fun nextSkipsStepsThatDoNotApply() {
+        val o = Ladder.order(Failure.OTHER)
+        assertEquals(RescueStep.READY_BACKUP, Ladder.next(o, 0, Facts(playing = true, hasReadyBackup = true, reloadsLeft = false))!!.second)
+        assertNull(Ladder.next(listOf(RescueStep.NEXT_SOURCE), 0, Facts()))
+    }
+
+    @Test fun failureNames() {
+        fun of(g: ErrorGroup = ErrorGroup.OTHER, http: Int? = null, tls: Boolean = false, tun: Boolean = false, playing: Boolean = false, signed: Boolean = false) =
+            Failure.of(g, http, tls, tun, playing, signed)
+        assertEquals(Failure.BEHIND_LIVE, of(ErrorGroup.BEHIND_LIVE, tun = true))
+        assertEquals(Failure.TUNNEL_AUDIO, of(ErrorGroup.AUDIO, tun = true))
+        assertEquals(Failure.DECODER, of(ErrorGroup.AUDIO))
+        assertEquals(Failure.EXPIRED_LINK, of(http = 403, playing = true, signed = true))
+        assertEquals(Failure.REFUSED, of(http = 403))
+        assertEquals(Failure.GONE, of(http = 410))
+        assertEquals(Failure.SERVER_ERROR, of(http = 502))
+        assertEquals(Failure.NETWORK, of(ErrorGroup.NETWORK))
+        assertEquals(Failure.BAD_DATA, of(ErrorGroup.PARSING))
+        assertTrue(Failure.NETWORK.checksNetwork)
+        assertFalse(Failure.GONE.checksNetwork)
+    }
+}

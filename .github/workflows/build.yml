@@ -73,7 +73,7 @@ jobs:
           UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
         run: |
           set -o pipefail
-          gradle testReleaseUnitTest assembleRelease --no-daemon --console=plain > build.log 2>&1 || {
+          gradle testReleaseUnitTest :core:test assembleRelease --no-daemon --console=plain > build.log 2>&1 || {
             echo "===== BUILD FAILED: errors ====="
             grep -E "^e: |error:|warning:.*deprecated.*error|FAILED|What went wrong|AssertionError|Expected|expected:|\.java:[0-9]+|\.kt:[0-9]+" build.log | head -80
             echo "===== last 60 lines ====="
@@ -184,3 +184,35 @@ jobs:
           if-no-files-found: warn
     permissions:
       contents: write
+
+  # The page-script checks (headless Chrome against saved pages). Their own job: a failure shows up red on the run
+  # but never stops the APK from being built or published.
+  harnesses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install puppeteer (uses the runner's Chrome)
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm" && cd "$RUNNER_TEMP/npm"
+          npm init -y > /dev/null
+          npm i -q puppeteer puppeteer-core
+      - name: Run the JS harnesses
+        env:
+          NODE_PATH: ${{ runner.temp }}/npm/node_modules
+          CHROME: /usr/bin/google-chrome
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: |
+          cd app/src/test/js
+          fail=0
+          for f in check-list-extract.js start/check-player-start.js links/check-source-switch.js check-list-expand.js links/check-page-sources.js; do
+            echo "== $f"
+            node "$f" > out.log 2>&1 || fail=1
+            grep -E "^(FAIL|all passed)|Error" out.log | head -20
+            tail -1 out.log | grep -q "all passed" || fail=1
+          done
+          exit $fail
