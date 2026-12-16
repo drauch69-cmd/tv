@@ -17,9 +17,13 @@ object Checker {
     const val MAX_TRIES = 5
     private const val HEAD_BYTES = 16 * 1024
 
-    data class Result(val source: Source?, val answer: Answer, val master: Boolean, val note: String)
+    data class Result(val source: Source?, val answer: Answer, val master: Boolean, val note: String, val secureBroken: Boolean = false)
+
+    /** Set by [fetch] on this thread when the server's secure connection broke (a network that blocks it, e.g. VPN off). */
+    private val brokeHere = ThreadLocal<Boolean>()
 
     fun check(c: StreamCandidate): Result {
+        brokeHere.set(false)
         val server = UrlText.host(c.url).lowercase().removePrefix("www.")
         val remembered = Graph.facts.get(Facts.SERVER_REFERER, server)
         val referers = (listOfNotNull(remembered) + Headers.withOriginForms(c.referers, MAX_TRIES - 1)).distinct().take(MAX_TRIES - 1) + ""
@@ -41,7 +45,8 @@ object Checker {
         val overall = StreamCheck.overall(verdicts)
         val note = verdicts.lastOrNull { it.note.isNotEmpty() }?.note ?: ""
         Graph.log(Area.CHECK, "Check failed for ${UrlText.short(c.url)}: $note (${verdicts.size} tr${if (verdicts.size == 1) "y" else "ies"})")
-        return Result(null, overall, false, note)
+        val broken = brokeHere.get() == true
+        return Result(null, overall, false, if (broken) "secure connection broken" else note, secureBroken = broken)
     }
 
     private val DROP = setOf("range", "content-length", "host", "accept-encoding", "referer", "origin", "connection")
@@ -78,7 +83,8 @@ object Checker {
         } catch (_: Exception) { "" }
         conn.disconnect()
         status to head
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        if (generateSequence<Throwable>(e) { it.cause }.any { it is javax.net.ssl.SSLException }) brokeHere.set(true)
         null to ""
     }
 }

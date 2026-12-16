@@ -299,6 +299,7 @@ class PlayerActivity : Activity() {
     private fun found(set: StreamSet, onEmpty: (() -> Unit)?) {
         finder = null
         offline = set.offline
+        if (set.reason == Finder.BLOCKED) secureFails = maxOf(secureFails, 2)
         if (set.sources.isEmpty()) {
             if (onEmpty != null) return onEmpty()
             val alt = alts.getOrNull(altAt)

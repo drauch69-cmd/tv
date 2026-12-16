@@ -221,6 +221,7 @@ class Finder(
         checking--
         if (done) return
         answers += r.answer
+        if (r.secureBroken) secureBroken++
         val src = r.source ?: return maybeFinishEmpty()
         passed += src
         if (r.master) return finish("a checked adaptive stream; not waiting for more")
@@ -229,8 +230,12 @@ class Finder(
         }
     }
 
+    private var secureBroken = 0
+
     private fun maybeFinishEmpty() {
-        // Nothing passed yet and nothing is being checked: keep looking until the timeout.
+        // Nothing passed and nothing is being checked. Two streams whose servers' secure connections broke: the network
+        // blocks them (VPN off), and waiting out the timeout would only delay the message. Otherwise keep looking.
+        if (checking == 0 && passed.isEmpty() && secureBroken >= 2) finish(BLOCKED)
     }
 
     private fun tryRemembered(url: String) {
@@ -325,6 +330,8 @@ class Finder(
         const val TIMEOUT_MS = 25_000L
         const val SIBLING_WAIT_MS = 1_200L
         const val PAGE_SOURCES_MAX_MS = 3_000L
+        /** The no-stream reason when the network blocks the stream servers (the player shows the VPN message). */
+        const val BLOCKED = "the network is blocking the stream servers"
         const val CLICK_SETTLE_MS = 2_500L
         const val CLICK_TRIES = 5
         const val CLICK_EXTRA_MS = 15_000L
