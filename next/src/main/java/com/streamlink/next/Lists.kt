@@ -79,9 +79,10 @@ object Lists {
     }
 
     /** Logs a list's hold/skip line only when it changes (the timer runs every minute). */
-    private fun noteOnce(id: String, text: String) {
-        if (note[id] == text) return
-        note[id] = text
+    /** Logs [text] once per state: [key] (default the text) stands for the state, so a countdown in the text doesn't repeat it. */
+    private fun noteOnce(id: String, text: String, key: String = text) {
+        if (note[id] == key) return
+        note[id] = key
         if (text.isNotEmpty()) Graph.log(Area.LIST, text)
     }
 
@@ -102,7 +103,8 @@ object Lists {
             val lastBad = bad[l.id]?.lastAt ?: 0L
             val wait = ListReadLogic.backoffMs(streak)
             if (wait > 0 && now - lastBad < wait) {
-                return@forEach noteOnce(l.id, "List: holding $host ($streak bad reads in a row; next try in ${(wait - (now - lastBad)) / 60_000 + 1} min)")
+                // Once per hold (build 377 logged every list's countdown again every minute).
+                return@forEach noteOnce(l.id, "List: holding $host ($streak bad reads in a row; next try in ${(wait - (now - lastBad)) / 60_000 + 1} min)", "hold $streak")
             }
             if (!ListReadLogic.worthReading(l.sports, items, { ListStatus.byTime(it, now) }, games, readAt.takeIf { it > 0 }, now)) {
                 return@forEach noteOnce(l.id, "List: skipped $host (nothing on now or soon; read again within 2 h)")

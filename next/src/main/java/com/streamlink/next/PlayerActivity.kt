@@ -308,8 +308,8 @@ class PlayerActivity : Activity() {
     }
 
     /** Moves to another site's page for the same game (the viewer's pick, or the rescue's "another site"). */
-    private fun switchTo(alt: Alt, onEmpty: (() -> Unit)?) {
-        Graph.log(Area.PLAY, "Switching to another site: ${alt.label}")
+    private fun switchTo(alt: Alt, onEmpty: (() -> Unit)?, sameSite: Boolean = false) {
+        Graph.log(Area.PLAY, (if (sameSite) "Opening another page on this site: " else "Switching to another site: ") + alt.label)
         releasePlayer()
         pageUrl = alt.url
         sources = emptyList()
@@ -553,6 +553,7 @@ class PlayerActivity : Activity() {
             status.visibility = View.GONE
             hideCover()
             main.removeCallbacks(stallCheck)
+            startPictureWatch()
             if (!pictureSeen) {
                 pictureSeen = true
                 backTo = null
@@ -658,6 +659,39 @@ class PlayerActivity : Activity() {
     private val tunnelStalls = ArrayList<Long>()
 
     private fun tunnelEngaged() = tunneling && player?.isTunnelingEnabled == true
+
+    /** A picture that stopped while the player still says it plays (build 377: tunneled, first frame then nothing). */
+    private val pictureWatch = com.streamlink.core.PictureWatch(PICTURE_FROZEN_MS)
+    private val pictureTick = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            val tunneled = tunnelEngaged()
+            val v = p.videoDecoderCounters
+            val a = p.audioDecoderCounters
+            v?.ensureUpdated(); a?.ensureUpdated()
+            // The sound check is tunneling's failure only (as in Sports); without tunneling, only a stuck position counts.
+            val verdict = pictureWatch.sample(
+                now(), p.isPlaying, p.currentPosition,
+                if (tunneled) v?.queuedInputBufferCount?.toLong() else null,
+                if (tunneled) a?.queuedInputBufferCount?.toLong() else null,
+                p.isCurrentMediaItemLive,
+            )
+            when (verdict) {
+                com.streamlink.core.PictureWatch.Verdict.AUDIO_STARVED -> return retryWithoutTunneling("the sound stopped while the video kept coming")
+                com.streamlink.core.PictureWatch.Verdict.FROZEN -> {
+                    if (tunneled) return retryWithoutTunneling("the picture stopped moving while playing")
+                    return problem(Failure.STALLED, "the picture stopped moving for ${PICTURE_FROZEN_MS / 1000} s while playing")
+                }
+                com.streamlink.core.PictureWatch.Verdict.OK -> main.postDelayed(this, PICTURE_TICK_MS)
+            }
+        }
+    }
+
+    private fun startPictureWatch() {
+        main.removeCallbacks(pictureTick)
+        pictureWatch.reset()
+        main.postDelayed(pictureTick, PICTURE_TICK_MS)
+    }
 
     /** Playing, but no picture ever appeared: a known tunneling problem on some boxes. */
     private val firstFrameCheck = Runnable {
@@ -906,9 +940,10 @@ class PlayerActivity : Activity() {
             shownPages.forEachIndexed { n, alt ->
                 items.add(Ui.Pick.Row(alt.label) {
                     effects(brain.on(Event.UserTookOver(now())))
-                    Graph.log(Area.PLAY, "Viewer picked the page's own source ${n + 1}")
+                    // The page's own name for it ("Source 2"), as shown in the picker; not a count (build 377 said "source 1").
+                    Graph.log(Area.PLAY, "Viewer picked this site's other page: ${alt.label}")
                     pageSources = emptyList()
-                    switchTo(alt, null)
+                    switchTo(alt, null, sameSite = true)
                 })
             }
         }
@@ -1260,6 +1295,7 @@ class PlayerActivity : Activity() {
         main.removeCallbacks(stallCheck)
         main.removeCallbacks(firstFrameCheck)
         main.removeCallbacks(keeper)
+        main.removeCallbacks(pictureTick)
         player?.let { view.player = null; it.release() }
         player = null
     }
@@ -1288,6 +1324,8 @@ class PlayerActivity : Activity() {
         private const val DELAY_CHOICE = -100
         const val BEHIND_AGAIN_MS = 120_000L
         const val TUNNEL_FIRST_FRAME_MS = 8_000L
+        const val PICTURE_TICK_MS = 2_000L
+        const val PICTURE_FROZEN_MS = 6_000L
         /** Set when tunneled playback misbehaved; off until the app restarts (never saved). */
         @Volatile var tunnelOffThisRun = false
         private val TUNNEL_SUSPECTS = setOf(

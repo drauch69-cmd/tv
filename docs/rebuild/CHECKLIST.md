@@ -109,7 +109,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Split by host (playlist headers only to the playlist host) | ✅ | 1 | CDN pieces load | ◻ (built 2026-12-16, not TV-checked) (headers only; same engine for both) |
 | Lenient HLS/TS readers (forked Media3 pieces), playlist fixes | ✅ | 1 | Sloppy streams play | ◻ (built 2026-12-16, not TV-checked) |
 | Unwrapping PNG-disguised pieces, PNG notes, tsDa section | ✅ (Willow) | 1 | Willow plays | ◻ part (unwrap only) |
-| Tunneling auto-off on audio trouble, strike take-back | ◻ (flipped 5×) | 3 | Sound stays; no loop | ◻ simpler (built 2026-12-16): on by default; trouble before the first picture turns it off until restart, never saved |
+| Tunneling auto-off on audio trouble, strike take-back | ◻ (flipped 5×) | 3 | Sound stays; no loop | ◻ simpler (built 2026-12-16): on by default; trouble before the first picture turns it off until restart, never saved; after the picture, a freeze watch (`PictureWatch`, every 2 s: sound stopped while video kept coming, or position stuck 6 s while playing) turns it off too (build 377 froze on the first frame) |
 | Low delay vs smooth; smooth catches up at ≤1.02×; low-delay memory per stream | ◻ | 3 | Steady delay, no drift | ◻ (choice in Audio & quality; no per-stream memory) |
 | Short live playlists: play point inside the list (never seek during the first pieces) | ◻ | 3 | Fewer "fell behind live" | ◻ |
 | Expiring access codes renewed | ◻ | 3 | "Access code expired; getting a fresh address" then plays | ◻ |

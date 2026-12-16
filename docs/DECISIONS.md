@@ -4,6 +4,18 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Next: frozen-picture watch, list-hold lines, page-source wording** (2026-12-16, user: "the stream is hung on the
+  first frame no matter the source", then "go with all of it"). Build 377 (Next) showed the first frame and froze on
+  every source with tunneled playback on; the sample's stream was healthy (1080p60 H.264 + AAC, the playlist claims
+  960x540 and 6 s pieces but serves 5 s pieces), and nothing was logged because the player still said "playing".
+  Next lacked Sports' "audio stopped while the video kept coming" guard. Now: `PictureWatch` (core, tested) runs every
+  2 s after the picture; with tunneling on, sound stopped (40+ video frames, <=2 audio frames in ~4 s, live) or the
+  position stuck for 6 s while playing turns tunneling off until restart and replays ("Tunneled playback misbehaved
+  (...)"); without tunneling, a stuck position is a stall for the rescue ladder ("the picture stopped moving for 6 s
+  while playing"). Also: "List: holding" is logged once per hold, not every minute with a new countdown; picking a
+  page's own source logs "Viewer picked this site's other page: <name>" / "Opening another page on this site: <name>".
+  Not tested on the TV. Check: a game plays past the first frame (if tunneling misbehaves, one "Tunneled playback
+  misbehaved" line, then it plays). Quick test meanwhile: phone Setup tab, Tunneled playback off.
 - **Next cleaned up to Sports' polish** (2026-12-16, user: "Sports is extremely polished ... Next ... less polished";
   "go with the plan"; "the options panel should have the same style too"). Kept the current look (three new style
   directions were mocked in a private canvas and set aside). Next's shared style now uses Sports' sizes (title 30, body
