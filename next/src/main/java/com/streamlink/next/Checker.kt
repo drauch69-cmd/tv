@@ -46,6 +46,20 @@ object Checker {
 
     private val DROP = setOf("range", "content-length", "host", "accept-encoding", "referer", "origin", "connection")
 
+    /** A quick re-check of a source already found (its own headers, one request): still playable? For ready backups. */
+    fun stillPlayable(s: Source): Boolean = try {
+        val conn = Net.open(s.url)
+        for ((k, v) in s.headers) if (k.lowercase() !in DROP || k.lowercase() == "referer" || k.lowercase() == "origin") conn.setRequestProperty(k, v)
+        val status = conn.responseCode
+        val head = if (status in 200..299) conn.inputStream.use { st ->
+            val buf = ByteArray(HEAD_BYTES); var n = 0
+            while (n < buf.size) { val r = st.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+            String(buf, 0, n, Charsets.UTF_8)
+        } else ""
+        conn.disconnect()
+        StreamCheck.judge(status, head).answer == Answer.PLAYABLE
+    } catch (_: Exception) { false }
+
     private fun fetch(c: StreamCandidate, referer: String): Pair<Int?, String> = try {
         val conn = Net.open(c.url)
         for ((k, v) in c.headers) if (k.lowercase() !in DROP) conn.setRequestProperty(k, v)

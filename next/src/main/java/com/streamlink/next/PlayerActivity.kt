@@ -77,6 +77,10 @@ class PlayerActivity : Activity() {
     data class Alt(val url: String, val label: String)
 
     private val stallCheck = Runnable { onStall() }
+    /** Ready backups: a few of the page's other sources, re-checked quietly while the picture plays. */
+    private val backups = com.streamlink.core.rescue.ReadyBackups()
+    private var keepGen = 0
+    private val keeper = Runnable { keepBackups() }
     private val hideBar = Runnable { bar.visibility = View.GONE }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -140,11 +144,13 @@ class PlayerActivity : Activity() {
         super.onStop()
         // Nothing plays behind another screen (the report, Home). Back on screen, it plays on.
         player?.playWhenReady = false
+        main.removeCallbacks(keeper)
     }
 
     override fun onRestart() {
         super.onRestart()
         player?.playWhenReady = true
+        if (pictureSeen && player != null) main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.FIRST_AFTER_MS)
     }
 
     override fun onDestroy() {
@@ -218,7 +224,34 @@ class PlayerActivity : Activity() {
             return showNoStream()
         }
         sources = set.sources
+        backups.clear()
+        keepGen++
         play(0)
+    }
+
+    /** Re-checks up to three other sources of this page off the main thread; again every 45 s while this page plays. */
+    private fun keepBackups() {
+        val playing = sources.getOrNull(index)?.url ?: return
+        val gen = keepGen
+        val todo = backups.toCheck(sources.map { it.url }, playing).mapNotNull { u -> sources.firstOrNull { it.url == u } }
+        if (todo.isNotEmpty()) Net.executor.execute {
+            val results = todo.map { it.url to Checker.stillPlayable(it) }
+            main.post {
+                if (gen != keepGen || isFinishing) return@post
+                val t = now()
+                results.forEach { (u, ok) -> backups.record(u, ok, t) }
+                val ready = results.count { it.second }
+                if (ready != lastReady) Graph.log(Area.PLAY, "Ready backups: $ready of ${results.size} other source(s) answer")
+                lastReady = ready
+            }
+        }
+        main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.EVERY_MS)
+    }
+    private var lastReady = -1
+
+    private fun readyIndex(): Int? {
+        val u = backups.pick(sources.map { it.url }, sources.getOrNull(index)?.url ?: "", now()) ?: return null
+        return sources.indexOfFirst { it.url == u }.takeIf { it >= 0 }
     }
 
     // ---- playing ----
@@ -276,6 +309,8 @@ class PlayerActivity : Activity() {
             if (!pictureSeen) {
                 pictureSeen = true
                 Graph.log(Area.PLAY, "Picture after " + secs(SystemClock.elapsedRealtime() - t0))
+                main.removeCallbacks(keeper)
+                main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.FIRST_AFTER_MS)
                 sources.getOrNull(index)?.let { Graph.facts.put(Facts.LAST_ADDRESS, pageUrl, Finder.sourceJson(it)) }
             }
             effects(brain.on(Event.Picture(now())))
@@ -325,6 +360,7 @@ class PlayerActivity : Activity() {
         http = http,
         usingStandardNetworking = standard,
         hasNextSource = index + 1 < sources.size,
+        hasReadyBackup = readyIndex() != null,
         hasOtherSite = altAt < alts.size,
         reloadsLeft = true,
     )
@@ -355,6 +391,11 @@ class PlayerActivity : Activity() {
         when (step) {
             RescueStep.JUMP_TO_LIVE -> player?.let { it.seekToDefaultPosition(); it.prepare(); main.postDelayed(stallCheck, STALL_MS) }
             RescueStep.NEXT_SOURCE -> play(index + 1)
+            RescueStep.READY_BACKUP -> {
+                val i = readyIndex()
+                if (i == null) main.post { effects(brain.on(Event.StepEmpty(now(), "no ready backup"), facts())) }
+                else { Graph.log(Area.PLAY, "Switching to ready backup: source ${i + 1}"); play(i) }
+            }
             RescueStep.RELOAD_PAGE, RescueStep.RELOAD_ONCE -> {
                 releasePlayer()
                 find(onEmpty = { effects(brain.on(Event.StepEmpty(now(), "the page has no stream now"), facts())) })
@@ -454,7 +495,8 @@ class PlayerActivity : Activity() {
     /** Sources: the streams found on this page, then the same game on your other lists' sites. */
     private fun pickSource() {
         if (sources.isEmpty() && alts.isEmpty() && pageSources.isEmpty()) return
-        val here = sources.mapIndexed { i, s -> (if (i == index) "▶ " else "") + s.label.ifBlank { "Source ${i + 1}" } + "  · this site" }
+        val t = now()
+        val here = sources.mapIndexed { i, s -> (if (i == index) "▶ " else "") + s.label.ifBlank { "Source ${i + 1}" } + "  · this site" + (if (i != index && backups.isReady(s.url, t)) " · ready" else "") }
         val pages = pageSources.map { a -> a.label + "  · this site, own page" }
         val other = alts.map { a -> (if (a.url == pageUrl) "▶ " else "") + a.label + "  · other site" }
         val shownPages = pageSources
@@ -513,6 +555,7 @@ class PlayerActivity : Activity() {
 
     private fun releasePlayer() {
         main.removeCallbacks(stallCheck)
+        main.removeCallbacks(keeper)
         player?.let { view.player = null; it.release() }
         player = null
     }
