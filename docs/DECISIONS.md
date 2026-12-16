@@ -385,6 +385,8 @@ file's git history (commit 3680843 and earlier).
 Reminder: lay out options and get a "go" before starting any of these.
 
 ## Decisions (do not undo without asking)
+- **Work moves to Claude Code** (user, 2026-12-15): new sessions start from this repo on `sports`. The claude.ai "Stream link"
+  project is an archive; its handoff notes are all built or counted as done. Pushing any branch needs the user's OK.
 - **Player "other games" tiles** (user, 2026-11-21): 2 columns, up to 6 bigger game tiles plus a "+N more live"
   tile; switchable games first, sorted by the excitement rating, flame on games heating up.
 

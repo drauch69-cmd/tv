@@ -19,6 +19,9 @@ distributed.
   one-time events, shown as Live now / Starting soon / Later).
 - Product goal: fast start, no popups or redirects to other sites (pre-roll ads may stay), clean fullscreen player
   with remote-friendly controls.
+- The TV is not on the same network as the user's PC, so don't plan on reaching it from there (adb, `chrome://inspect`).
+- Priorities (user, 2026-11-20/22): light and responsive first; polished looks only if they cost no speed; new features are
+  fine; keep the app foolproof, so it keeps working if the user later has no paid Claude to fix it.
 - The user is a vibe coder: agents write all the code; the user tests on the TV and sends "What happened?"
   reports and Save sample zips.
 
@@ -47,7 +50,8 @@ In practice:
   words ("Link-1", "HD", site names). Detect by structure, position and behavior only.
 - The user's email and site details are private; reports may have URLs redacted. Ask for the app's exact report
   lines with only addresses removed.
-- `sports` is the main line (user, 2026-11-20): push it directly. Never push `main` without the user's OK.
+- **Never push any branch without the user's OK first** (user, 2026-11-22), `sports`, `lab` and `main` included. A "go" on a
+  plan that says it will push counts as the OK. `sports` is the main line (user, 2026-11-20).
 - Never touch `cleaner/` or `.github/workflows/cleaner.yml` (a separate app).
 - Commit trailers: `Co-Authored-By:` and `Claude-Session:` lines, using the values given in the current session's
   own attribution instructions.
@@ -56,12 +60,12 @@ In practice:
 
 - `sports`: the main line, the "StreamLink Sports" app on the user's TV (`com.streamlink.tv.sports`, release
   `sports-latest`, https://github.com/drauch69-cmd/tv/releases/download/sports-latest/StreamLink-Sports.apk). Work on
-  it directly and `git push origin sports` (fetch first; never force-push).
+  it directly (no helper branch); once the user OKs the push, `git push origin sports` (fetch first; never force-push).
 - `test`, `integrate`, `sports-int` and `agent/*` are retired (2026-11-20); don't use or revive them. `main` stays only
   because the TV Cleaner app builds from it (`cleaner.yml`, hands off); StreamLink's `latest`/`test-latest` releases are
   frozen.
-- `lab` (2026-11-21): "StreamLink Lab" (`com.streamlink.tv.lab`, release `lab-latest`) for big redesigns; push it
-  directly, merge `sports` into it regularly, bring proven changes to `sports` as their own builds (see DECISIONS "Lab app").
+- `lab` (2026-11-21): "StreamLink Lab" (`com.streamlink.tv.lab`, release `lab-latest`) for big redesigns; work on it
+  directly (same push OK), merge `sports` into it regularly, bring proven changes to `sports` as their own builds (see DECISIONS "Lab app").
 - This session's GitHub access may only push to `sports` and `lab`: deleting branches, tags, repo settings and Actions secrets
   are refused. Hand those to the user.
 - CI (`.github/workflows/build.yml`): every push builds and runs unit tests; `sports` publishes `sports-latest`;
