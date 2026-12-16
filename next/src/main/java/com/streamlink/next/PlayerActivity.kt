@@ -72,6 +72,8 @@ class PlayerActivity : Activity() {
     private var offline = false
     /** The address this play was opened with (an event's own page): its offline mark is kept under it. */
     private var startUrl = ""
+    /** The source that was playing when the viewer picked another one (until the picked one shows a picture). */
+    private var backTo: Int? = null
     /** Other sites' pages for the same game (from your other lists), best first; [altAt] = the next one to try. */
     private var alts: List<Alt> = emptyList()
     private var altAt = 0
@@ -113,6 +115,12 @@ class PlayerActivity : Activity() {
             setBackgroundColor(Color.argb(170, 0, 0, 0))
         }
         root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        pill = Ui.text(ctx, "", Ui.Type.LABEL).apply {
+            visibility = View.GONE
+            val p = Ui.dp(ctx, 10)
+            setPadding(p * 2, p, p * 2, p)
+        }
+        root.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = Ui.dp(ctx, 24); marginEnd = Ui.dp(ctx, 32) })
         panel = Ui.card(ctx).apply { visibility = View.GONE }
         root.addView(panel, FrameLayout.LayoutParams(Ui.dp(ctx, 560), -2, Gravity.CENTER))
         setContentView(root)
@@ -127,6 +135,7 @@ class PlayerActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        startPinging()
         PhoneServer.remote = { key ->
             when (key) {
                 "play_pause" -> playPause()
@@ -140,6 +149,51 @@ class PlayerActivity : Activity() {
     override fun onPause() {
         super.onPause()
         PhoneServer.remote = null
+        pinging = false
+        pill.visibility = View.GONE
+    }
+
+    // ---- connection pill: shown only while the connection is shaky (yellow) or bad (red) ----
+
+    private lateinit var pill: TextView
+    private val ping = com.streamlink.core.PingStats()
+    @Volatile private var pinging = false
+    @Volatile private var pingGen = 0
+    private var lastLevel: com.streamlink.core.PlayerStats.Level? = null
+
+    /** A TCP handshake to a fast public server every 3 s while the player is on screen (a ping without root). */
+    private fun startPinging() {
+        if (pinging) return
+        pinging = true
+        ping.clear()
+        val gen = ++pingGen
+        Thread({
+            while (pinging && gen == pingGen) {
+                val ms = listOf("1.1.1.1", "8.8.8.8").firstNotNullOfOrNull { ip ->
+                    try { java.net.Socket().use { s -> val t = System.nanoTime(); s.connect(java.net.InetSocketAddress(ip, 443), 2_000); (System.nanoTime() - t) / 1_000_000 } } catch (_: Exception) { null }
+                }
+                main.post { if (pinging) showPing(ms) }
+                try { Thread.sleep(3_000) } catch (_: InterruptedException) { break }
+            }
+        }, "ping").apply { isDaemon = true }.start()
+    }
+
+    private fun showPing(ms: Long?) {
+        ping.add(ms)
+        val r = ping.reading()
+        val bad = r.level == com.streamlink.core.PlayerStats.Level.SLOW || r.level == com.streamlink.core.PlayerStats.Level.TIGHT
+        if (r.level != lastLevel && r.level != com.streamlink.core.PlayerStats.Level.MEASURING) {
+            if (bad || lastLevel != null) Graph.log(Area.NET, "Connection ${r.level.name.lowercase()}: ${ping.summary()}")
+            lastLevel = r.level
+        }
+        pill.visibility = if (bad) View.VISIBLE else View.GONE
+        if (!bad) return
+        pill.text = "Connection " + r.text
+        pill.setTextColor(Color.BLACK)
+        pill.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = Ui.dp(this@PlayerActivity, 20).toFloat()
+            setColor(if (r.level == com.streamlink.core.PlayerStats.Level.SLOW) Ui.LIVE else Ui.WARN)
+        }
     }
 
     override fun onStop() {
@@ -311,6 +365,7 @@ class PlayerActivity : Activity() {
             main.removeCallbacks(stallCheck)
             if (!pictureSeen) {
                 pictureSeen = true
+                backTo = null
                 Graph.log(Area.PLAY, "Picture after " + secs(SystemClock.elapsedRealtime() - t0))
                 main.removeCallbacks(keeper)
                 main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.FIRST_AFTER_MS)
@@ -370,6 +425,13 @@ class PlayerActivity : Activity() {
     )
 
     private fun problem(f: Failure, detail: String, http: Int? = null) {
+        // A source the viewer picked over a working one fails before its picture: back to the one that worked.
+        val back = backTo
+        if (back != null && !pictureSeen) {
+            backTo = null
+            Graph.log(Area.PLAY, "The picked source didn't play (${f.label}); back to source ${back + 1}")
+            return play(back)
+        }
         // A problem while a rescue step runs means that step did not work: the brain moves to the next one.
         if (brain.state is PlayerBrain.State.Rescuing) {
             return effects(brain.on(Event.StepEmpty(now(), "${f.label}; $detail"), facts(http)))
@@ -509,6 +571,7 @@ class PlayerActivity : Activity() {
             effects(brain.on(Event.UserTookOver(now())))
             if (which < here.size) {
                 Graph.log(Area.PLAY, "Viewer picked source ${which + 1}")
+                backTo = if (pictureSeen && which != index) index else null
                 play(which)
             } else if (which < here.size + pages.size) {
                 Graph.log(Area.PLAY, "Viewer picked the page's own source ${which - here.size + 1}")

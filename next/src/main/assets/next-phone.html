@@ -28,7 +28,8 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
 <div id="main" style="display:none">
   <div class="card">
     <input id="url" type="url" placeholder="Paste a page link" autocomplete="off">
-    <div class="row"><button class="primary" onclick="send()">Play on TV</button><button onclick="paste()">Paste</button></div>
+    <div class="row"><button class="primary" onclick="send()">Play on TV</button><button onclick="saveAsList()">Save as list</button><button onclick="paste()">Paste</button></div>
+    <div class="msg">A page with one game: Play on TV. A page that lists many games: Save as list.</div>
     <div id="sendMsg" class="msg"></div>
   </div>
 
@@ -101,6 +102,16 @@ async function send() {
   try {
     const j = await (await api('play', {method: 'POST', body: JSON.stringify({url})})).json();
     $('sendMsg').innerHTML = j.ok ? '<span class="ok">Sent. The TV is looking for the stream.</span>' : '<span class="warn">' + (j.error || 'Not sent.') + '</span>';
+  } catch (e) { $('sendMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+}
+async function saveAsList() {
+  const url = $('url').value.trim(); if (!url) return;
+  try {
+    const j = await post('lists/add', {name: '', url, sports: []});
+    if (j.error) { $('sendMsg').innerHTML = '<span class="warn">' + esc(j.error) + '</span>'; return; }
+    $('url').value = '';
+    $('sendMsg').innerHTML = '<span class="ok">Saved as a list. The TV is reading it; tag its leagues under Your lists.</span>';
+    drawLists(j);
   } catch (e) { $('sendMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
 }
 async function paste() { try { $('url').value = await navigator.clipboard.readText(); } catch (e) { $('url').focus(); } }
