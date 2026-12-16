@@ -19,7 +19,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Pairing PIN for the phone page (new) | — | 1 | First visit asks for the PIN shown on the TV | ◻ |
 | Paste a link → play | ✅ | 1 | Link plays | ◻ |
 | Save a page as a list (add) | ✅ | 2 | New list shows its games | ◻ |
-| One box that tells a single link from a list page, asks "Play now / Save as list" (new) | — | 2 | Both choices work | |
+| One box that tells a single link from a list page, asks "Play now / Save as list" (new) | — | 2 | Both choices work | ◻ part (two buttons on the phone; no automatic guess) |
 | Phone remote: pause, go live, stop, open site's player | ✅ | 1 | Each button acts on the TV | ◻ part (no site's player button) |
 
 ## 2. Lists and sites
@@ -27,11 +27,11 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
 | List reader in a hidden browser (`list-extract.js`, learned shapes, structure only) | ✅ | 2 | Your lists show games, times and Live marks | ◻ part (no learned shapes) |
-| Quick reads (download only, browser as fallback; per-site verdict) | ✅ | 2 | "quick way" lines, reads under 2 s | |
+| Quick reads (download only, browser as fallback; per-site verdict) | ✅ | 2 | "quick way" lines, reads under 2 s | ◻ (not ESPN-aware yet) |
 | Data-file recipes (reedstreams, ntv, streamfree) | ◻ | 2 | "data file" lines with events | ◻ |
 | "Show more" pressing (`list-expand.js`) | ◻ | 2 | "pressed N 'show more'" on a long page | ◻ |
 | One reader for the app, one queue; pauses during video | ◻ | 2 | No stutter while playing; lists fresh after | ◻ |
-| Back-off for failing lists; skip lists with nothing on | ◻ | 2 | "holding" / "skipped" lines | |
+| Back-off for failing lists; skip lists with nothing on | ◻ | 2 | "holding" / "skipped" lines | ◻ |
 | Several sports per list (tags) | ◻ | 2 | Games land under each tagged league | ◻ |
 | Ranks by site; site groups on the phone | ◻ | 2 | Best-ranked site's stream is first | ◻ part (ranks used; not settable yet) |
 | Rename a list; edit a list's address | ◻ | 2 | Name / games update on the TV | ◻ part (rename on phone; address by API only) |
@@ -39,7 +39,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Site times with no zone read via recipe `zone` | ◻ | 2 | Kickoff times right on Buffstreams-type sites | ◻ |
 | Site moves: **suggest only** on the phone (was automatic) | ✂ (✖ moved wrong twice) | 3 | Suggestion shows; nothing moves until accepted | |
 | "Not working" mark for a site (Remove / Keep) | ◻ | 3 | Shows after days of failures | |
-| Offline marks (dead event for 15 min) | ◻ | 2 | "Offline" badge, sorted last | |
+| Offline marks (dead event for 15 min) | ◻ | 2 | "Offline" badge, sorted last | ◻ (list screen) |
 | strikeout list shows games, not footer links | ◻ | 2 | NFL games under dates | |
 
 ## 3. Scores and games (ESPN)
@@ -52,26 +52,26 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Matching list titles to games (both teams, structure only), matches kept across updates and restarts | ✅ | 2 | Right score on the right game | ◻ part (matches not kept across restarts) |
 | Status from ESPN (Live / Final / Postponed), site marker ignored when matched | ◻ | 2 | Badges agree with the score | ◻ |
 | Sport folders: Live now / Today / Tomorrow / Final, "All games" toggle, "Other" | ✅ (NBA tile) | 2 | Browse a league | ◻ |
-| 24/7 channels tile | ✅ | 2 | Channels open | |
+| 24/7 channels tile | ✅ | 2 | Channels open | ◻ |
 
 ## 4. Home
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| Featured card (photo, logos, score, status), focused on start | ◻ | 2 (look in 4) | Card shows the best live game | |
+| Featured card (photo, logos, score, status), focused on start | ◻ | 2 (look in 4) | Card shows the best live game | ◻ |
 | Excitement ordering + flame ("heating up"), stickiness rules | ◻ | 4 | Card doesn't switch too eagerly; flames on close games | |
 | Underdog "upset" rule (football) | ◻ | 4 | Flame on a big underdog within a score | |
 | Live games row, RedZone first (2+ NFL live) | ✅ (row), ◻ (RedZone rule, agent's choice) | 2 | RedZone first on Sunday | ◻ |
 | Games show before their streams ("Finding streams…") | ◻ | 2 | Cold start fills home in a few seconds | |
 | Leagues row; Your lists row (replaces the Lists screen) | ✅ | 2 | Tiles open Browse | ◻ |
-| Recent (max 4) | ✅ | 2 | Last plays listed | |
-| Loading screen until games are drawn (cap 15 s) | ◻ | 2 | No empty home on start | |
+| Recent (max 4) | ✅ | 2 | Last plays listed | ◻ |
+| Loading screen until games are drawn (cap 15 s) | ◻ | 2 | No empty home on start | ◻ |
 | Loading screen on a stale return (scores > 15 min old) | ◻ | 2 | After days away, fresh home | |
 | Home updated quietly while a stream plays | ◻ | 2 | Home current right after Back | |
 | Logos from ESPN, cached | ✅ | 2 | Logos on cards | ◻ |
 | Sport photos (upload, focus point, fade sliders) | ◻ | 4 | Photo framed as on the phone | |
 | City photos (Unsplash), Next photo, credit | ◻ | 4 | Photo of the game's city | |
-| Demo games (phone checkbox) | ◻ | 4 | Made-up games fill home | |
+| Demo games (phone checkbox) | ◻ | 4 | Made-up games fill home | ◻ |
 | Options sheet (send a link, updates, head start, close, QR) | ◻ | 2 | Sheet opens from the top bar | |
 | Favourite teams first (new) | — | 4 | Favourite's game leads | |
 | Continue watching from the featured card (new) | — | 4 | One press resumes a live game | |
@@ -91,10 +91,10 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Early finish (a checked master playlist ends the search) | ✅ | 1 | Picture under ~10 s | ◻ |
 | Remembered address (24 h) | ✅ | 1 | "last address still works" ~2 s | ◻ |
 | Learned habits per site + shipped habits in recipes | ✅ | 2 | "Using what worked last time" | |
-| Server memory (referer, engine) | ◻ | 2 | Fewer tries per server | |
+| Server memory (referer, engine) | ◻ | 2 | Fewer tries per server | ◻ part (referer) |
 | Head start on focus (prefetch) | ✅ | 2 | Faster start from a focused card | ◻ |
 | Prewarm next candidate on the loading screen | ◻ | 3 | Instant switch after a failure | |
-| Page's own numbered sources ("· this site") | ◻ | 2 | Extra entries in Sources | |
+| Page's own numbered sources ("· this site") | ◻ | 2 | Extra entries in Sources | ◻ |
 | Other sites' streams for the same game ("· other site") | ✅ | 2 | Entries in Sources | ◻ |
 | AdScore bot check allowed (posamari) | ◻ (✖ still fails on the VPN) | 2 | strikeout stream found, or site's player offered | |
 | DRM licence sniffing (strikeout `cenc.mpd`) | ✂ dropped | — | DRM site offers the site's player | |
@@ -113,11 +113,11 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Short live playlists: play point inside the list (never seek during the first pieces) | ◻ | 3 | Fewer "fell behind live" | |
 | Expiring access codes renewed | ◻ | 3 | "Access code expired; getting a fresh address" then plays | |
 | Player overlay: Play/Pause, Go live, Sources, Games, More | ✅ (old bar) | 1 (Games in 4) | Buttons work with the remote | |
-| Audio & quality panel | ✅ | 2 | Switch quality | |
-| Sources panel (playable, this site, other site; uses ready backups) | ✅ | 2 | Pick a source | ◻ part (no ready backups yet) |
-| Picked source fails → back to the stream underneath | ◻ | 2 | One Back leaves the player | |
+| Audio & quality panel | ✅ | 2 | Switch quality | ◻ |
+| Sources panel (playable, this site, other site; uses ready backups) | ✅ | 2 | Pick a source | ◻ |
+| Picked source fails → back to the stream underneath | ◻ | 2 | One Back leaves the player | ◻ |
 | Other live games tiles in the menu (6 + "+N") | ◻ | 4 | Tiles don't crowd the picture | |
-| Ping pill (shown only when yellow/red in Next) | ✅ | 2 | Pill appears on a bad connection | |
+| Ping pill (shown only when yellow/red in Next) | ✅ | 2 | Pill appears on a bad connection | ◻ |
 | Site's own player (button only; never by itself) | ✅ | 1 | Opens from "Having trouble?" | ◻ |
 | Clean browser player | ✂ merged | — | — | |
 | Wi-Fi lock while playing | ◻ | 1 | No drops when idle | |
@@ -153,13 +153,13 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Crash and freeze recorder ("Last exit") | ◻ | 1 | Line after a crash | ◻ |
 | Memory lines | ◻ | 1 | "Memory (...)" lines | ◻ part (memory trims only) |
 | Self-updater (channel release, SHA-256, same certificate) | ✅ | 1 | Update offered and installs | ◻ (lab channel only) |
-| Go back to the last good build (new) | — | 2 | Older build installs | |
-| Settings backup / restore (zip) | ◻ | 2 | Sports backup restores into Next | ◻ part (lists from a Sports backup only) |
-| Recipes refreshed from GitHub without a build | ✅ | 2 | Recipe change reaches the TV | |
+| Go back to the last good build (new) | — | 2 | Older build installs | ✖ blocked: Android refuses to install an older build over a newer one without uninstalling |
+| Settings backup / restore (zip) | ◻ | 2 | Sports backup restores into Next | ◻ (own backup + Sports lists) |
+| Recipes refreshed from GitHub without a build | ✅ | 2 | Recipe change reaches the TV | ◻ |
 | Recipe file checked; bad file refused, last good copy kept (new) | — | 2 | Broken file changes nothing | |
-| Learned facts shown on the phone with "forget" (new) | — | 2 | Forget clears a habit | |
-| Diagnostics page (tunneling, delay, engines, debug inspect, demo) — phone only | ◻ (toggles in player today) | 2 | Switches act | ◻ part (head start, remote inspection) |
-| Per-build checks on the phone (Pass / Fail / Not seen) (new) | — | 2 | Answers land in the report | |
+| Learned facts shown on the phone with "forget" (new) | — | 2 | Forget clears a habit | ◻ |
+| Diagnostics page (tunneling, delay, engines, debug inspect, demo) — phone only | ◻ (toggles in player today) | 2 | Switches act | ◻ part (head start, remote inspection, demo) |
+| Per-build checks on the phone (Pass / Fail / Not seen) (new) | — | 2 | Answers land in the report | ◻ |
 | Remote WebView inspection | ◻ always on | 1 | Off unless switched on | ◻ |
 
 ## Counts (2026-12-16)
