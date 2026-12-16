@@ -82,6 +82,51 @@ object Watch {
 }
 
 object GameTile {
+    /**
+     * The home's small live card, as in Sports: LIVE badge (+ flame when heating up) and the sport; the two teams with
+     * the trailing one dimmed; then the clock and the stream count (or "Finding streams…").
+     */
+    fun live(ctx: Context, gf: GameFolder, finding: Boolean, onClick: () -> Unit): LinearLayout {
+        val g = gf.game
+        val t = Ui.tile(ctx, onClick = onClick)
+        t.setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 14), Ui.dp(ctx, 16), Ui.dp(ctx, 14))
+        t.contentDescription = SportsText.matchup(g)
+        val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(Ui.badge(ctx, "Live", live = true))
+        if (com.streamlink.core.FeaturedPick.heating(com.streamlink.core.FeaturedPick.shared.ratings[g.id]))
+            top.addView(Ui.text(ctx, com.streamlink.core.FeaturedPick.FLAME, Ui.Type.BODY), LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 6) })
+        top.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        top.addView(Ui.text(ctx, Sports.label(g.league), Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 })
+        t.addView(top)
+        val away = g.away.score.toIntOrNull() ?: 0
+        val home = g.home.score.toIntOrNull() ?: 0
+        fun team(s: TeamSide, leading: Boolean): LinearLayout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val c = if (leading) Ui.TEXT else Ui.TEXT_DIM
+            val size = Ui.dp(ctx, 26)
+            val img = ImageView(ctx)
+            addView(img, LinearLayout.LayoutParams(size, size))
+            Logos.show(img, s.logo, size)
+            addView(Ui.text(ctx, s.shortName.ifBlank { s.displayName }, Ui.Type.LABEL, c).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; letterSpacing = 0f
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = Ui.dp(ctx, 10) })
+            addView(Ui.text(ctx, ScoreText.points(s), Ui.Type.TITLE, c))
+        }
+        t.addView(team(g.away, away >= home), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 10) })
+        t.addView(team(g.home, home >= away), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 6) })
+        t.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
+        val foot = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        foot.addView(Ui.text(ctx, ScoreText.status(g) ?: "Live", Ui.Type.LABEL, Ui.LIVE_TEXT).apply { maxLines = 1; letterSpacing = 0f },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        val n = gf.streams.size
+        foot.addView(Ui.text(ctx, if (n == 0 && finding) "Finding streams…" else SportsText.streamsText(n), Ui.Type.META,
+            if (n == 0) Ui.TEXT2 else Ui.TEXT).apply { maxLines = 1 })
+        t.addView(foot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 8) })
+        t.tag = "game:" + g.id
+        return t
+    }
+
     /** One game: logos and score (or kickoff), status, and how many streams. [wide] for the Browse rows. */
     fun build(ctx: Context, gf: GameFolder, wide: Boolean, onClick: () -> Unit): LinearLayout {
         val g = gf.game

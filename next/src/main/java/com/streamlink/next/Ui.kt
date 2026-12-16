@@ -68,10 +68,18 @@ object Ui {
             setOnClickListener { onClick() }
         }
 
-    /** The focus look for any focusable panel: surface fill; focused = brighter fill + accent ring (no scaling). */
-    fun focusBox(ctx: Context, radiusDp: Int = 12): StateListDrawable = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_focused), shape(ctx, SURFACE_HI, ACCENT, radiusDp))
-        addState(intArrayOf(), shape(ctx, SURFACE, null, radiusDp))
+    /** Sports' card fill: a soft diagonal gradient; focused = a little brighter. */
+    private fun fadeFill(ctx: Context, top: Int, bottom: Int, ring: Int?, radiusDp: Int) =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, bottom)).apply {
+            cornerRadius = dp(ctx, radiusDp).toFloat()
+            if (ring != null) setStroke(dp(ctx, 3), ring)
+        }
+
+    /** The focus look for any focusable panel, as in Sports: dark gradient; focused = brighter gradient + accent ring (no scaling). */
+    fun focusBox(ctx: Context, radiusDp: Int = 14): StateListDrawable = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_focused), fadeFill(ctx, 0xFF26303D.toInt(), 0xFF1A2029.toInt(), ACCENT, radiusDp))
+        addState(intArrayOf(android.R.attr.state_pressed), fadeFill(ctx, 0xFF26303D.toInt(), 0xFF1A2029.toInt(), null, radiusDp))
+        addState(intArrayOf(), fadeFill(ctx, 0xFF1E242E.toInt(), FADE, null, radiusDp))
     }
 
     /** A focusable, clickable panel. */

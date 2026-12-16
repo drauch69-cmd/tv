@@ -190,7 +190,7 @@ class HomeActivity : Activity() {
             val (scroll, row) = GameTile.row(ctx)
             m.redZone?.let { rz -> row.addView(redZone(rz), tileSize()) }
             live.forEach { gf ->
-                val t = GameTile.build(ctx, gf, wide = false) { Watch.game(ctx, gf, "Picked a live game") }
+                val t = GameTile.live(ctx, gf, gf.game.league in m.finding) { Watch.game(ctx, gf, "Picked a live game") }
                 warmOnFocus(t, Watch.bestUrl(gf))
                 row.addView(t, tileSize())
             }
@@ -354,9 +354,16 @@ class HomeActivity : Activity() {
         val t = Ui.tile(ctx) { Watch.page(ctx, rz.item.url, "Picked RedZone from ${rz.list.name}") }
         t.tag = "redzone"
         warmOnFocus(t, Watch.open(rz.item.url))
-        t.addView(Ui.text(ctx, "NFL", Ui.Type.LABEL, Ui.TEXT2))
-        t.addView(Ui.text(ctx, "RedZone", Ui.Type.TITLE).apply { setPadding(0, Ui.dp(ctx, 12), 0, Ui.dp(ctx, 12)) })
-        t.addView(Ui.text(ctx, "LIVE  ·  ${rz.list.name}", Ui.Type.META, if (rz.status == ListStatus.LIVE) Ui.LIVE else Ui.TEXT2))
+        t.setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 14), Ui.dp(ctx, 16), Ui.dp(ctx, 14))
+        val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(Ui.badge(ctx, "Live", live = rz.status == ListStatus.LIVE))
+        top.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        top.addView(Ui.text(ctx, "NFL", Ui.Type.META, Ui.TEXT2))
+        t.addView(top)
+        t.addView(Ui.text(ctx, "RedZone", Ui.Type.TITLE).apply { setPadding(0, Ui.dp(ctx, 10), 0, 0) })
+        t.addView(Ui.text(ctx, "Every game, live", Ui.Type.META, Ui.LIVE_TEXT).apply { setPadding(0, Ui.dp(ctx, 4), 0, 0) })
+        t.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
+        t.addView(Ui.text(ctx, rz.list.name, Ui.Type.META, Ui.TEXT2).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         return t
     }
 
@@ -377,7 +384,7 @@ class HomeActivity : Activity() {
         body.addView(Ui.text(this, label, Ui.Type.LABEL, Ui.TEXT2).apply { setPadding(0, Ui.dp(this@HomeActivity, 28), 0, Ui.dp(this@HomeActivity, 8)) })
     }
 
-    private fun tileSize() = LinearLayout.LayoutParams(Ui.dp(this, 300), -1).apply { marginEnd = Ui.dp(this@HomeActivity, 16) }
+    private fun tileSize() = LinearLayout.LayoutParams(Ui.dp(this, 240), Ui.dp(this, 160)).apply { marginEnd = Ui.dp(this@HomeActivity, 16) }
     private fun gap() = LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(this@HomeActivity, 16) }
 
     private fun findTag(v: View, tag: String): View? {
