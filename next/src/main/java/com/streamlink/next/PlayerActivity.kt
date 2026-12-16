@@ -65,6 +65,7 @@ class PlayerActivity : Activity() {
     private lateinit var barBadge: TextView
     private lateinit var barSub: TextView
     private lateinit var barTitle: TextView
+    private lateinit var netLine: TextView
     private var title = ""
     private lateinit var tilesBox: LinearLayout
     private var tilesAt = 0L
@@ -198,6 +199,7 @@ class PlayerActivity : Activity() {
         // The first check after opening is often slow (the connection is still waking up): it is not counted.
         if (pingCount++ == 0) return
         ping.add(ms)
+        if (bar.visibility == View.VISIBLE) fillNet()
         val r = ping.reading()
         val poor = r.level == com.streamlink.core.PlayerStats.Level.SLOW || r.level == com.streamlink.core.PlayerStats.Level.TIGHT
         badStreak = if (poor) badStreak + 1 else 0
@@ -817,6 +819,13 @@ class PlayerActivity : Activity() {
         col.addView(meta)
         col.addView(barTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 6) })
         col.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 16) })
+        // Connection chip, lower left as in Sports: ping, what the stream needs, dropped frames; coloured by the ping.
+        netLine = Ui.text(ctx, "", Ui.Type.LABEL).apply {
+            letterSpacing = 0f
+            setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 6), Ui.dp(ctx, 12), Ui.dp(ctx, 6))
+            contentDescription = "Connection speed and what the stream needs"
+        }
+        col.addView(netLine, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 14) })
         val side = Ui.dp(ctx, 48)
         col.setPadding(side, 0, side, Ui.dp(ctx, 32))
         bar.addView(col, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
@@ -837,6 +846,22 @@ class PlayerActivity : Activity() {
         val which = if (sources.size > 1) "source ${index + 1} of ${sources.size}" else ""
         barSub.text = listOf(host, which).filter { it.isNotEmpty() }.joinToString("  ·  ")
         barTitle.text = title.ifBlank { host.ifBlank { "StreamLink" } }
+        fillNet()
+    }
+
+    private fun fillNet() {
+        val p = player
+        val line = com.streamlink.core.PlayerStats.line(ping.reading(), (p?.videoFormat?.bitrate ?: -1).toLong(),
+            p?.videoDecoderCounters?.droppedBufferCount ?: -1)
+        val (fill, ink) = when (line.level) {
+            com.streamlink.core.PlayerStats.Level.GOOD -> 0xFF1E2E28.toInt() to Ui.OK
+            com.streamlink.core.PlayerStats.Level.TIGHT -> 0xFF302B1E.toInt() to Ui.WARN
+            com.streamlink.core.PlayerStats.Level.SLOW -> 0xFF33212A.toInt() to Ui.LIVE_TEXT
+            com.streamlink.core.PlayerStats.Level.MEASURING -> Ui.SURFACE to Ui.TEXT2
+        }
+        netLine.text = line.text
+        netLine.setTextColor(ink)
+        netLine.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = Ui.dp(this@PlayerActivity, 8).toFloat(); setColor(fill) }
     }
 
     // ---- other live games: Sports' corner tiles (up to 6, two columns, "+N more"); picking one switches to it ----

@@ -337,38 +337,12 @@ class HomeActivity : Activity() {
         return android.widget.FrameLayout(ctx).apply { addView(card, android.widget.FrameLayout.LayoutParams(-1, h)) }
     }
 
-    /**
-     * Behind the featured card: the game's city photo (Unsplash, as in Sports) when there is one, else the sport's photo
-     * from the phone page; placed by its focus point, with the sport's fade either way.
-     */
     private fun loadPhoto(g: com.streamlink.core.Game, photo: ImageView, fade: View, credit: TextView, h: Int) {
-        val league = g.league
-        val (fw, fd) = SportPhotos.fade(league)
+        val (fw, fd) = SportPhotos.fade(g.league)
         fade.background = Ui.photoFade(fw, fd)
         val w = resources.displayMetrics.widthPixels - Ui.dp(this, 96)
         SportPhotos.cardAspect = w.toFloat() / h
-        Net.executor.execute {
-            val city = try {
-                if (CityPhotos.enabled()) CityPhotos.forGame(g, w, h) {
-                    // A city photo arrived after a search: draw it if this card is still on screen.
-                    main.post { if (!isFinishing && !isDestroyed && photo.isAttachedToWindow) loadPhoto(g, photo, fade, credit, h) }
-                } else null
-            } catch (_: Throwable) { null }
-            val b = city?.bitmap ?: try { SportPhotos.bitmap(league, w, h) } catch (_: Throwable) { null } ?: return@execute
-            val (fx, fy) = if (city != null) city.x to city.y else SportPhotos.focus(league)
-            main.post {
-                if (isFinishing || isDestroyed) return@post
-                photo.setImageBitmap(b)
-                credit.text = city?.credit.orEmpty()
-                credit.visibility = if (city != null && city.credit.isNotBlank()) View.VISIBLE else View.GONE
-                fun place() {
-                    if (photo.width <= 0) return
-                    val p = com.streamlink.core.PhotoFrame.place(b.width, b.height, photo.width, photo.height, fx, fy)
-                    photo.imageMatrix = android.graphics.Matrix().apply { setScale(p.scale, p.scale); postTranslate(p.dx, p.dy) }
-                }
-                if (photo.width > 0) place() else photo.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
-            }
-        }
+        PhotoCard.load(this, g, photo, credit, w, h)
     }
 
     private fun redZone(rz: HomeFeed.Entry): View {

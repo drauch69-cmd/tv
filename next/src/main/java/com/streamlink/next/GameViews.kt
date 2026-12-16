@@ -172,3 +172,36 @@ object GameTile {
         return scroll to inner
     }
 }
+
+/**
+ * The photo behind a game card (home's featured card, a league's side card): the game's city photo (Unsplash, as in
+ * Sports) when there is one, else the sport's photo from the phone page; placed by its focus point. [credit] shows the
+ * city photo's credit. Decoding runs on Net.executor; a city photo that arrives later is drawn if the card is still up.
+ */
+object PhotoCard {
+    fun load(act: android.app.Activity, g: com.streamlink.core.Game, photo: ImageView, credit: android.widget.TextView?, w: Int, h: Int) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Net.executor.execute {
+            val city = try {
+                if (CityPhotos.enabled()) CityPhotos.forGame(g, w, h) {
+                    main.post { if (!act.isFinishing && !act.isDestroyed && photo.isAttachedToWindow) load(act, g, photo, credit, w, h) }
+                } else null
+            } catch (_: Throwable) { null }
+            val b = city?.bitmap ?: try { SportPhotos.bitmap(g.league, w, h) } catch (_: Throwable) { null }
+            val (fx, fy) = if (city != null) city.x to city.y else SportPhotos.focus(g.league)
+            main.post {
+                if (act.isFinishing || act.isDestroyed) return@post
+                photo.setImageBitmap(b)
+                credit?.text = city?.credit.orEmpty()
+                credit?.visibility = if (city != null && city.credit.isNotBlank()) View.VISIBLE else View.GONE
+                if (b == null) return@post
+                fun place() {
+                    if (photo.width <= 0) return
+                    val p = com.streamlink.core.PhotoFrame.place(b.width, b.height, photo.width, photo.height, fx, fy)
+                    photo.imageMatrix = android.graphics.Matrix().apply { setScale(p.scale, p.scale); postTranslate(p.dx, p.dy) }
+                }
+                if (photo.width > 0) place() else photo.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
+            }
+        }
+    }
+}

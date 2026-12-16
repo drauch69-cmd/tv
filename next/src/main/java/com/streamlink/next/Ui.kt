@@ -135,4 +135,31 @@ object Ui {
     fun photoFade(width: Float = com.streamlink.core.PhotoFade.DEFAULT_WIDTH, dark: Float = com.streamlink.core.PhotoFade.DEFAULT_DARK): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             com.streamlink.core.PhotoFade.alphas(width, dark).map { (it shl 24) or (FADE and 0xFFFFFF) }.toIntArray())
+
+    val TEXT3 = Color.parseColor("#7A8290")
+
+    /** Sports' stream count pill: a small broadcast mark and the number; grey "0" when there are none. */
+    fun streamChip(ctx: Context, n: Int): TextView {
+        val color = if (n > 0) Color.parseColor("#9CCBFF") else TEXT3
+        return text(ctx, "$n", Type.LABEL, color).apply {
+            letterSpacing = 0f
+            val dot = android.graphics.drawable.LayerDrawable(arrayOf<android.graphics.drawable.Drawable>(
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0); setStroke(dp(ctx, 1.5f), color); setSize(dp(ctx, 11), dp(ctx, 11)) },
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setSize(dp(ctx, 4), dp(ctx, 4)) },
+            )).apply { val k = dp(ctx, 3.5f); setLayerInset(1, k, k, k, k) }
+            setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
+            compoundDrawablePadding = dp(ctx, 5)
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(ctx, 99).toFloat()
+                if (n > 0) setColor(0x244DA3FF) else { setColor(0); setStroke(dp(ctx, 1), Color.parseColor("#3A4250")) }
+            }
+            setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 9), dp(ctx, 3))
+            contentDescription = if (n == 1) "1 stream" else "$n streams"
+        }
+    }
+
+    /** The side card's fade: dark at the bottom (under the text), clear at the top. */
+    fun photoFadeUp(): GradientDrawable = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(
+        FADE, 0xF014181E.toInt(), 0xD814181E.toInt(), 0xA014181E.toInt(), 0x5014181E, 0x1014181E, 0x0014181E))
 }
