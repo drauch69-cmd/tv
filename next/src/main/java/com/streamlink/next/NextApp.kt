@@ -156,7 +156,9 @@ object Crashes {
         try {
             val f = file(ctx)
             if (f.exists()) {
-                CrashText.crashLines(f.readText(), ::fmt).forEach { Graph.log.pin(Area.CRASH, it) }
+                val lines = CrashText.crashLines(f.readText(), ::fmt)
+                lines.forEach { Graph.log.pin(Area.CRASH, it) }
+                if (lines.isNotEmpty()) Diagnostics.addExit(f.lastModified(), lines.joinToString("\n"))
                 f.delete()
             }
             if (Build.VERSION.SDK_INT >= 30) {
@@ -168,10 +170,9 @@ object Crashes {
                 Graph.settings.set("last_exit_reported", newest)
                 // Newest first; only the app's own process ending badly (not the browser's helpers, not a normal close).
                 val last = exits.firstOrNull { CrashText.shouldReport(it.timestamp, seen) && CrashText.worthReporting(it.reason, it.processName, ctx.packageName) } ?: return
-                Graph.log.pin(
-                    Area.CRASH,
-                    CrashText.exitLine(last.reason, last.importance, fmt(last.timestamp), last.description, last.status),
-                )
+                val line = CrashText.exitLine(last.reason, last.importance, fmt(last.timestamp), last.description, last.status)
+                Graph.log.pin(Area.CRASH, line)
+                Diagnostics.addExit(last.timestamp, line)
             }
         } catch (_: Throwable) {}
     }

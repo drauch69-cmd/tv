@@ -79,6 +79,22 @@ class PlayerActivity : Activity() {
     private var standard = false
     private var t0 = 0L
     private var pictureSeen = false
+
+    // ---- diagnostics for this play (report history, site scorecard, failure sample) ----
+    private var playOpen = false
+    private var playAt = 0L
+    private var playClock = 0L
+    private var playScored = false
+    private var playOutcome = ""
+
+    /** The play ends (a new one starts, or the screen goes): its report goes into the history. */
+    private fun endPlay() {
+        if (!playOpen) return
+        playOpen = false
+        Diagnostics.keepReport(playAt, playTitle(), playOutcome.ifEmpty { "Left before the picture" })
+    }
+
+    private fun playTitle() = title.ifBlank { Diagnostics.siteOf(startUrl) ?: "A page" }
     private var offline = false
     /** The address this play was opened with (an event's own page): its offline mark is kept under it. */
     private var startUrl = ""
@@ -236,6 +252,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        endPlay()
         brain.on(Event.Leave)
         stopAll()
         if (Graph.mode != Mode.SitePlayer) Graph.mode = Mode.Idle
@@ -246,6 +263,7 @@ class PlayerActivity : Activity() {
 
     private fun start(i: Intent) {
         val url = i.getStringExtra(EXTRA_URL) ?: return finish()
+        endPlay() // the previous play (its title and address are replaced just below)
         stopAll()
         title = i.getStringExtra(EXTRA_TITLE).orEmpty()
         pageUrl = url
@@ -260,6 +278,11 @@ class PlayerActivity : Activity() {
         alts = altsOf(i)
         altAt = 0
         Graph.log.startPlay()
+        playOpen = true
+        playAt = System.currentTimeMillis()
+        playClock = SystemClock.elapsedRealtime()
+        playScored = false
+        playOutcome = ""
         SampleRecorder.reset()
         Timing.start()
         Graph.log(Area.PLAY, "Opening ${Uri.parse(url).host ?: "a page"}")
@@ -531,6 +554,13 @@ class PlayerActivity : Activity() {
                 Graph.log(Area.PLAY, "Picture after " + secs(SystemClock.elapsedRealtime() - t0))
                 Timing.mark(Timing.PICTURE)
                 Timing.emit()
+                if (!playScored) {
+                    playScored = true
+                    val ms = SystemClock.elapsedRealtime() - playClock
+                    playOutcome = "Played (picture after ${secs(ms)})"
+                    Diagnostics.score(pageUrl, playAt, ms)
+                    Diagnostics.keepReport(playAt, playTitle(), playOutcome)
+                }
                 main.removeCallbacks(keeper)
                 main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.FIRST_AFTER_MS)
                 sources.getOrNull(index)?.let { Graph.facts.put(Facts.LAST_ADDRESS, pageUrl, Finder.sourceJson(it)) }
@@ -739,6 +769,14 @@ class PlayerActivity : Activity() {
         if (offline && startUrl.isNotEmpty()) Graph.facts.put(Facts.OFFLINE, startUrl, "1")
         panel.removeAllViews()
         val blocked = secureFails >= 2
+        if (!playScored) {
+            playScored = true
+            playOutcome = when { blocked -> "Network blocked the stream"; offline -> "Stream offline"; else -> "No working stream" }
+            // An offline game or a blocked network is not the site's fault: only a real "nothing played" counts against it.
+            if (!blocked && !offline) Diagnostics.score(startUrl, playAt, null)
+            Diagnostics.keepReport(playAt, playTitle(), playOutcome)
+            Diagnostics.keepFailSample()
+        }
         if (blocked) Graph.log(Area.NET, "The network seems to be blocking the stream servers (${secureFails} broken secure connections)")
         panel.addView(Ui.text(this, when { blocked -> "The network is blocking this stream"; offline -> "This stream looks offline"; else -> "No working stream" }, Ui.Type.TITLE))
         panel.addView(Ui.text(this,

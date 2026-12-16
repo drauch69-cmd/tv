@@ -10,6 +10,16 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
+- **Phone page in three tabs; diagnostics kept on the box** (2026-12-16, user: "go ahead with the tabs and all
+  four"). Tabs: Watch (send a link, remote; opens first), Setup (lists and ranks, teams, photos, backups, updates),
+  Diagnostics (What happened?, recent plays, sites, failure samples, crashes and exits, checks, learned facts,
+  switches); the phone remembers the last tab. Report history: each play's report saved at the picture, at "no
+  stream" and when the play ends (25 kept, text capped). Site scorecard: per site (as ranks group them) the last 20
+  plays, share that played and the median time from opening to picture; offline games and a blocked network are not
+  counted against a site; a play left before the picture is not counted. A sample zip is saved by itself on "no
+  stream" (newest 3). Crashes and exits: Next already wrote crash lines and system exit reasons into the next report
+  (my earlier "missing" was wrong); they are now also kept, last 10, for the tab. All written only when a play ends or
+  the app starts, never while video plays. Not TV-checked.
 - **Sports' tricks back in Next, tunneling back, row ends hold focus** (2026-12-16, user: "go with your
   recommendations, add back tunneling", and pressing Right/Left at a row's end must not land in another row). All
   built without a TV test. Row ends: on home, league pages and the player's tiles, Left/Right at the end of a row does

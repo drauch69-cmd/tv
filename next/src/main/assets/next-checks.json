@@ -50,5 +50,21 @@
   {
     "id": "ranking",
     "text": "On the phone's Lists section, each site has a Rank picker; give a site Rank #1, and on the TV a game that several sites carry plays that site's stream first."
+  },
+  {
+    "id": "phone-tabs",
+    "text": "On the phone page: three tabs (Watch, Setup, Diagnostics). Watch opens first; reopening the page goes back to the last tab you used; sport photos look right on Setup."
+  },
+  {
+    "id": "history",
+    "text": "Play two games, then open Diagnostics, Recent plays: both are listed with how they ended; View shows each one's report and Copy for Claude copies it."
+  },
+  {
+    "id": "site-scores",
+    "text": "After a few plays, Diagnostics, Sites lists each site with its plays, how often it played and its usual start time."
+  },
+  {
+    "id": "fail-sample",
+    "text": "When a game shows \"No working stream\", Diagnostics, Samples saved on failures lists a new sample, and Save downloads it."
   }
 ]

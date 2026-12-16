@@ -30,6 +30,15 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
 .sl{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:8px}
 .sl span{width:110px;flex:none}
 .sl input{flex:1;padding:0;border:0;background:none;min-height:32px}
+.tabs{display:flex;gap:6px;position:sticky;top:0;background:var(--bg);padding:8px 0 10px;z-index:5}
+.tabs button{flex:1;margin:0;border:1px solid var(--line);background:transparent;color:var(--text2)}
+.tabs button.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.tab{display:none}.tab.on{display:block}
+.play{border-top:1px solid var(--line);padding:8px 0}.play:first-child{border-top:0}
+.play .sub{color:var(--text2);font-size:14px}
+pre.rep{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--hi);border-radius:8px;padding:10px;max-height:60vh;overflow:auto;margin:8px 0 0}
+table.sc{width:100%;border-collapse:collapse;font-size:14px}table.sc td,table.sc th{padding:6px 4px;border-top:1px solid var(--line);text-align:right}
+table.sc th{color:var(--text2);font-weight:600;border-top:0}table.sc td:first-child,table.sc th:first-child{text-align:left}
 </style></head><body>
 <h1>StreamLink Next</h1>
 
@@ -41,6 +50,9 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
 </div>
 
 <div id="main" style="display:none">
+  <div class="tabs"><button data-t="watch" onclick="showTab('watch')">Watch</button><button data-t="setup" onclick="showTab('setup')">Setup</button><button data-t="diag" onclick="showTab('diag')">Diagnostics</button></div>
+
+  <div class="tab" id="tab-watch">
   <div class="card">
     <input id="url" type="url" placeholder="Paste a page link" autocomplete="off">
     <div class="row"><button class="primary" onclick="send()">Play on TV</button><button onclick="saveAsList()">Save as list</button><button onclick="paste()">Paste</button></div>
@@ -48,6 +60,17 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
     <div id="sendMsg" class="msg"></div>
   </div>
 
+  <h2>Remote</h2>
+  <div class="card row">
+    <button onclick="key('play_pause')">Play / Pause</button>
+    <button onclick="key('live')">Go live</button>
+    <button onclick="key('sources')">Sources</button>
+    <button onclick="key('back')">Stop</button>
+  </div>
+
+  </div>
+
+  <div class="tab" id="tab-setup">
   <h2>Your lists</h2>
   <div class="card">
     <div id="lists"></div>
@@ -92,19 +115,28 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
     <div id="importMsg" class="msg"></div>
   </div>
 
-  <h2>Remote</h2>
-  <div class="card row">
-    <button onclick="key('play_pause')">Play / Pause</button>
-    <button onclick="key('live')">Go live</button>
-    <button onclick="key('sources')">Sources</button>
-    <button onclick="key('back')">Stop</button>
+  <h2>App</h2>
+  <div class="card"><div id="build" class="msg"></div><button id="upd" onclick="update()">Check for updates</button></div>
   </div>
 
+  <div class="tab" id="tab-diag">
   <h2>What happened?</h2>
   <div class="card">
     <div class="row"><button onclick="copyReport()">Copy for Claude</button><button onclick="saveSample()">Save sample</button></div>
     <div id="reportMsg" class="msg">Addresses are replaced with &lt;address N&gt;.</div>
   </div>
+
+  <h2>Recent plays</h2>
+  <div class="card"><div class="msg">The report of each of the last 25 plays. Tap one to see it; copy it for Claude from there.</div><div id="plays"></div><div id="playView"></div></div>
+
+  <h2>Sites</h2>
+  <div class="card"><div class="msg">How each site did over its last 20 plays: how often a picture came, and the usual time to it. Offline games and a blocked network don't count against a site.</div><div id="scores"></div></div>
+
+  <h2>Samples saved on failures</h2>
+  <div class="card"><div class="msg">When nothing plays, the TV saves a sample by itself (the newest 3 are kept). They hold stream addresses: share them only with people you trust.</div><div id="samples"></div><div id="sampleMsg" class="msg"></div></div>
+
+  <h2>Crashes and exits</h2>
+  <div class="card"><div class="msg">The app's last 10 crashes, freezes or forced closes.</div><div id="exits"></div></div>
 
   <h2>What the TV has learned</h2>
   <div class="card" id="facts"></div>
@@ -112,8 +144,9 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
   <h2>Checks for this build</h2>
   <div class="card"><div class="msg">Try these on the TV and mark each one. Your answers go into "Copy for Claude".</div><div id="checks"></div></div>
 
-  <h2>App</h2>
-  <div class="card"><div id="switches"></div><div id="build" class="msg"></div><button id="upd" onclick="update()">Check for updates</button></div>
+  <h2>Switches</h2>
+  <div class="card"><div id="switches"></div></div>
+  </div>
 </div>
 
 <script>
@@ -126,7 +159,68 @@ async function api(path, opts = {}) {
   return r;
 }
 function showPair() { $('pair').style.display = 'block'; $('main').style.display = 'none'; }
-function showMain() { $('pair').style.display = 'none'; $('main').style.display = 'block'; refresh(); }
+function showMain() { $('pair').style.display = 'none'; $('main').style.display = 'block'; showTab(localStorage.getItem('tab') || 'watch'); refresh(); }
+// Photo previews size themselves from their width, which is 0 while their tab is hidden: redo them when it shows.
+let relayouts = [];
+function showTab(t) {
+  if (!$('tab-' + t)) t = 'watch';
+  localStorage.setItem('tab', t);
+  document.querySelectorAll('.tab').forEach(e => e.classList.toggle('on', e.id === 'tab-' + t));
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  if (t === 'diag') loadDiag();
+  relayouts = relayouts.filter(r => r.pv.isConnected);
+  relayouts.forEach(r => { try { r.layout(); } catch (e) {} });
+}
+function when(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  return d.toLocaleDateString([], {month: 'short', day: 'numeric'}) + ' ' + d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+}
+function kb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+async function loadDiag() {
+  try {
+    const h = await (await api('history')).json();
+    $('plays').innerHTML = h.plays.length ? h.plays.map(p => '<div class="play fact"><span>' + esc(p.title) +
+      '<br><span class="sub">' + esc(when(p.at)) + ' · ' + esc(p.outcome) + '</span></span><button onclick="showPlay(' + p.i + ')">View</button></div>').join('')
+      : '<div class="msg">No plays recorded yet.</div>';
+    const d = await (await api('diagnostics')).json();
+    $('scores').innerHTML = d.scores.length ? '<table class="sc"><tr><th>Site</th><th>Plays</th><th>Played</th><th>Usual start</th></tr>' +
+      d.scores.map(s => '<tr><td>' + esc(s.site) + (s.lastOk ? '' : ' <span class="warn">✕</span>') + '</td><td>' + s.plays + '</td><td' +
+        (s.percent < 50 ? ' class="warn"' : '') + '>' + s.percent + '%</td><td>' + (s.medianMs >= 0 ? (s.medianMs / 1000).toFixed(1) + ' s' : '–') + '</td></tr>').join('') +
+      '</table><div class="msg">✕ = its last play didn\'t start.</div>' : '<div class="msg">No plays scored yet.</div>';
+    $('samples').innerHTML = d.samples.length ? d.samples.map(f => '<div class="fact"><span>' + esc(when(f.at)) + ' · ' + kb(f.size) +
+      '</span><button onclick="getSample(\'' + esc(f.name) + '\')">Save</button></div>').join('') : '<div class="msg">None yet.</div>';
+    $('exits').innerHTML = d.exits.length ? d.exits.map(x => '<div class="play"><span class="sub">' + esc(when(x.at)) + '</span><br>' +
+      esc(x.text).replace(/\n/g, '<br>') + '</div>').join('') : '<div class="msg">None. Good.</div>';
+  } catch (e) {}
+}
+let shownPlay = null;
+async function showPlay(i) {
+  if (shownPlay === i) { shownPlay = null; $('playView').innerHTML = ''; return; }
+  try {
+    const r = await api('history/' + i);
+    const t = await r.text();
+    shownPlay = i;
+    $('playView').innerHTML = '<div class="row"><button onclick="copyText(' + i + ')">Copy for Claude</button></div><pre class="rep" id="playText"></pre>';
+    $('playText').textContent = t;
+  } catch (e) {}
+}
+async function copyText(i) {
+  const text = $('playText').textContent;
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+  $('playView').querySelector('button').textContent = 'Copied';
+}
+async function getSample(name) {
+  try {
+    const r = await api('samples/' + encodeURIComponent(name));
+    if (!r.ok) { $('sampleMsg').innerHTML = '<span class="warn">That sample is gone.</span>'; return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await r.blob()); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (e) {}
+}
 async function hello() {
   try { const j = await (await api('hello')).json(); j.paired ? showMain() : showPair(); }
   catch (e) { if (e.message !== 'pin') $('pairMsg').textContent = 'Cannot reach the TV.'; }
@@ -421,6 +515,7 @@ function photoEditor(p) {
     }
   }
   img.onload = layout;
+  relayouts.push({pv, layout}); // sized again when its tab is shown (a hidden tab has no width)
   photoUrl(p.league, p.at).then(u => { if (u) { img.src = u; pim.src = u; } }).catch(() => {});
 
   box.onclick = e => {
@@ -533,6 +628,7 @@ function cityEditor(p) {
     }
   }
   img.onload = layout;
+  relayouts.push({pv, layout}); // sized again when its tab is shown (a hidden tab has no width)
   cityUrl(p).then(u => { if (u) { img.src = u; pim.src = u; } }).catch(() => {});
 
   box.onclick = e => {

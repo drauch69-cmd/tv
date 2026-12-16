@@ -147,12 +147,12 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| "What happened?" report (TV + phone), report history (25 plays) | ✅ | 1 | Report readable on the phone | ◻ part (no history) |
+| "What happened?" report (TV + phone), report history (25 plays) | ✅ | 1 | Report readable on the phone | ◻; history ◻ (built 2026-12-16, not TV-checked) |
 | One-press capture in the player's More menu, "Copy for Claude" with addresses removed (new) | — | 2 | Copy button gives clean lines | |
 | Timing line | ◻ | 1 | "Timing:" line per play | ◻ (built 2026-12-16, not TV-checked) |
-| 7-day failure tally at the top of reports | ◻ | 3 | Tally lines | ◻ |
+| 7-day failure tally at the top of reports | ◻ | 3 | Tally lines | ◻ (built earlier; tally in the report head) |
 | Save sample zip (pages, playlists, log) | ✅ | 1 | Zip downloads on the phone | ◻ (built 2026-12-16, not TV-checked) (no page picture) |
-| Crash and freeze recorder ("Last exit") | ◻ | 1 | Line after a crash | ◻ (own exits only) |
+| Crash and freeze recorder ("Last exit") | ◻ | 1 | Line after a crash | ◻ (crash file + system exit reasons); kept list of the last 10 on the phone ◻ (built 2026-12-16, not TV-checked) |
 | Memory lines | ◻ | 1 | "Memory (...)" lines | ◻ part (memory trims only) |
 | Self-updater (channel release, SHA-256, same certificate) | ✅ | 1 | Update offered and installs | ◻ (lab channel only) |
 | Go back to the last good build (new) | — | 2 | Older build installs | ✖ blocked: Android refuses to install an older build over a newer one without uninstalling |
@@ -160,7 +160,9 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Recipes refreshed from GitHub without a build | ✅ | 2 | Recipe change reaches the TV | ◻ |
 | Recipe file checked; bad file refused, last good copy kept (new) | — | 2 | Broken file changes nothing | |
 | Learned facts shown on the phone with "forget" (new) | — | 2 | Forget clears a habit | ◻ |
-| Diagnostics page (tunneling, delay, engines, debug inspect, demo) — phone only | ◻ (toggles in player today) | 2 | Switches act | ◻ part (head start, remote inspection, demo) |
+| Diagnostics page (tunneling, delay, engines, debug inspect, demo) — phone only | ◻ (toggles in player today) | 2 | Switches act | ◻ part: phone Diagnostics tab ◻ (built 2026-12-16, not TV-checked) (switches, report, history, sites, samples, exits, checks, learned) |
+| Site scorecard (last 20 plays per site: share played, usual time to picture) (new) | — | 3 | Table on the phone | ◻ (built 2026-12-16, not TV-checked) |
+| Sample saved by itself when nothing plays (newest 3) (new) | — | 3 | Listed on the phone | ◻ (built 2026-12-16, not TV-checked) |
 | Per-build checks on the phone (Pass / Fail / Not seen) (new) | — | 2 | Answers land in the report | ◻ |
 | Remote WebView inspection | ◻ always on | 1 | Off unless switched on | ◻ |
 

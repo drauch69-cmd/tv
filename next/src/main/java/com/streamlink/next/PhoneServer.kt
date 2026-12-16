@@ -154,6 +154,31 @@ object PhoneServer {
             r.method == "GET" && api == "report" -> {
                 send(out, 200, "text/plain; charset=utf-8", Redact.addresses(Graph.report()))
             }
+            r.method == "GET" && api == "history" -> {
+                val a = JSONArray()
+                Diagnostics.history().forEachIndexed { i, e -> a.put(JSONObject().put("i", i).put("at", e.at).put("title", e.title).put("outcome", e.outcome)) }
+                json(out, JSONObject().put("plays", a))
+            }
+            r.method == "GET" && api.startsWith("history/") -> {
+                val e = api.removePrefix("history/").toIntOrNull()?.let { Diagnostics.history().getOrNull(it) }
+                if (e == null) send(out, 404, "text/plain; charset=utf-8", "No such play")
+                else send(out, 200, "text/plain; charset=utf-8", Redact.addresses(e.text))
+            }
+            r.method == "GET" && api == "diagnostics" -> {
+                val sc = JSONArray()
+                Diagnostics.scores().forEach { s ->
+                    sc.put(JSONObject().put("site", s.site).put("plays", s.plays).put("pictures", s.pictures).put("percent", s.percent)
+                        .put("medianMs", s.medianMs ?: -1).put("lastAt", s.lastAt).put("lastOk", s.lastOk))
+                }
+                val sm = JSONArray()
+                Diagnostics.samples().forEach { f -> sm.put(JSONObject().put("name", f.name).put("at", f.lastModified()).put("size", f.length())) }
+                json(out, JSONObject().put("scores", sc).put("exits", Diagnostics.exits()).put("samples", sm))
+            }
+            r.method == "GET" && api.startsWith("samples/") -> {
+                val f = Diagnostics.sample(api.removePrefix("samples/"))
+                if (f == null) send(out, 404, "text/plain; charset=utf-8", "No such sample")
+                else sendBytes(out, 200, "application/zip", f.readBytes(), "Content-Disposition: attachment; filename=\"${f.name}\"\r\n")
+            }
             r.method == "GET" && api == "sample" -> {
                 val zip = try { SampleRecorder.zip(Graph.report(), BuildConfig.VERSION_NAME) } catch (_: Exception) { null }
                 if (zip == null) send(out, 404, "text/plain; charset=utf-8", "Nothing recorded yet")
