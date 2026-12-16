@@ -37,8 +37,8 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Rename a list; edit a list's address | ◻ | 2 | Name / games update on the TV | ◻ part (rename on phone; address by API only) |
 | Remove a list | ✅ | 2 | List gone everywhere | ◻ |
 | Site times with no zone read via recipe `zone` | ◻ | 2 | Kickoff times right on Buffstreams-type sites | ◻ |
-| Site moves: **suggest only** on the phone (was automatic) | ✂ (✖ moved wrong twice) | 3 | Suggestion shows; nothing moves until accepted | |
-| "Not working" mark for a site (Remove / Keep) | ◻ | 3 | Shows after days of failures | |
+| Site moves: **suggest only** on the phone (was automatic) | ✂ (✖ moved wrong twice) | 3 | Suggestion shows; nothing moves until accepted | ◻ (redirect seen while reading; no search for a new address) |
+| "Not working" mark for a site (Remove / Keep) | ◻ | 3 | Shows after days of failures | ◻ (phone page) |
 | Offline marks (dead event for 15 min) | ◻ | 2 | "Offline" badge, sorted last | ◻ (list screen) |
 | strikeout list shows games, not footer links | ◻ | 2 | NFL games under dates | |
 
@@ -87,7 +87,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Empty player box → press source button 1, then 2 | ◻ | 1 | "pressing source button" line | |
 | Throwaway popup windows (sites that test popups) | ◻ | 1 | ntv plays with no sandbox message | |
 | Checker: referers (page/player host first), origin, 404 = gone, refused = not played | ✅ | 1 | Only working streams play | ◻ |
-| Engine restart when the server gives no answer | ◻ | 3 | "answers after the restart" | |
+| Engine restart when the server gives no answer | ◻ | 3 | "answers after the restart" | ◻ (silent playlist before the picture) |
 | Early finish (a checked master playlist ends the search) | ✅ | 1 | Picture under ~10 s | ◻ |
 | Remembered address (24 h) | ✅ | 1 | "last address still works" ~2 s | ◻ |
 | Learned habits per site + shipped habits in recipes | ✅ | 2 | "Using what worked last time" | |
@@ -108,10 +108,10 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Split by host (playlist headers only to the playlist host) | ✅ | 1 | CDN pieces load | |
 | Lenient HLS/TS readers (forked Media3 pieces), playlist fixes | ✅ | 1 | Sloppy streams play | ◻ part (playlist fixes only) |
 | Unwrapping PNG-disguised pieces, PNG notes, tsDa section | ✅ (Willow) | 1 | Willow plays | ◻ part (unwrap only) |
-| Tunneling auto-off on audio trouble, strike take-back | ◻ (flipped 5×) | 3 | Sound stays; no loop | |
-| Low delay vs smooth; smooth catches up at ≤1.02×; low-delay memory per stream | ◻ | 3 | Steady delay, no drift | |
-| Short live playlists: play point inside the list (never seek during the first pieces) | ◻ | 3 | Fewer "fell behind live" | |
-| Expiring access codes renewed | ◻ | 3 | "Access code expired; getting a fresh address" then plays | |
+| Tunneling auto-off on audio trouble, strike take-back | ◻ (flipped 5×) | 3 | Sound stays; no loop | ✂ not used: Next never turns tunneling on |
+| Low delay vs smooth; smooth catches up at ≤1.02×; low-delay memory per stream | ◻ | 3 | Steady delay, no drift | ◻ (choice in Audio & quality; no per-stream memory) |
+| Short live playlists: play point inside the list (never seek during the first pieces) | ◻ | 3 | Fewer "fell behind live" | ◻ |
+| Expiring access codes renewed | ◻ | 3 | "Access code expired; getting a fresh address" then plays | ◻ |
 | Player overlay: Play/Pause, Go live, Sources, Games, More | ✅ (old bar) | 1 (Games in 4) | Buttons work with the remote | |
 | Audio & quality panel | ✅ | 2 | Switch quality | ◻ |
 | Sources panel (playable, this site, other site; uses ready backups) | ✅ | 2 | Pick a source | ◻ |
@@ -128,16 +128,16 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 |---|---|---|---|---|
 | Broken stream gives up in ~15 s | ✅ | 1 | Moves on quickly | ◻ part (20 s stall, 30 s first picture) |
 | Reconnect (page reload) | ✅ | 1 | Recovers after a drop | ◻ |
-| Automatic switch (max 3 per watch) | ◻ | 3 | "Switched to <label>" | |
-| Backups kept fresh while watching; parallel recovery race | ◻ | 3 | Drop switches to a backup in seconds | |
-| Stall storm → move on, mark source bad 4 h | ◻ | 3 | "keeps stalling; moving on" | |
-| Server slowdown → ready backup after 8 s with no video | ◻ | 3 | Switch within ~10 s | |
-| Piece-only failures: engine restart, other engine, switch | ◻ | 3 | Recovers without a reload | |
-| Playlist gone (404 twice) → fresh one | ◻ | 3 | Quick recovery | |
-| Refused pieces (403) → next source, no pointless reload | ◻ | 3 | No reload loop | |
-| Offline stream (404) → other sites' streams | ◻ | 3 | "Stream offline; switching" | |
-| Internet-down wait, then resume | ◻ | 3 | Recovers after a router restart | |
-| Network blocking note: "turn on the VPN" | ◻ | 3 | Plain message with VPN off | |
+| Automatic switch (max 3 per watch) | ◻ | 3 | "Switched to <label>" | ◻ |
+| Backups kept fresh while watching; parallel recovery race | ◻ | 3 | Drop switches to a backup in seconds | ◻ part (no parallel race) |
+| Stall storm → move on, mark source bad 4 h | ◻ | 3 | "keeps stalling; moving on" | ◻ |
+| Server slowdown → ready backup after 8 s with no video | ◻ | 3 | Switch within ~10 s | ◻ |
+| Piece-only failures: engine restart, other engine, switch | ◻ | 3 | Recovers without a reload | ◻ |
+| Playlist gone (404 twice) → fresh one | ◻ | 3 | Quick recovery | ◻ |
+| Refused pieces (403) → next source, no pointless reload | ◻ | 3 | No reload loop | ◻ |
+| Offline stream (404) → other sites' streams | ◻ | 3 | "Stream offline; switching" | ◻ |
+| Internet-down wait, then resume | ◻ | 3 | Recovers after a router restart | ◻ |
+| Network blocking note: "turn on the VPN" | ◻ | 3 | Plain message with VPN off | ◻ |
 | Dead-server memory (log only) | ✅ (log only) | 3 | — (kept log only) | |
 | "No working stream" screen: Try again, Pick a source, Use site's player | ✅ | 1 | Shows after everything fails | ◻ |
 
@@ -148,9 +148,9 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | "What happened?" report (TV + phone), report history (25 plays) | ✅ | 1 | Report readable on the phone | ◻ part (no history) |
 | One-press capture in the player's More menu, "Copy for Claude" with addresses removed (new) | — | 2 | Copy button gives clean lines | |
 | Timing line | ◻ | 1 | "Timing:" line per play | |
-| 7-day failure tally at the top of reports | ◻ | 3 | Tally lines | |
+| 7-day failure tally at the top of reports | ◻ | 3 | Tally lines | ◻ |
 | Save sample zip (pages, playlists, log) | ✅ | 1 | Zip downloads on the phone | |
-| Crash and freeze recorder ("Last exit") | ◻ | 1 | Line after a crash | ◻ |
+| Crash and freeze recorder ("Last exit") | ◻ | 1 | Line after a crash | ◻ (own exits only) |
 | Memory lines | ◻ | 1 | "Memory (...)" lines | ◻ part (memory trims only) |
 | Self-updater (channel release, SHA-256, same certificate) | ✅ | 1 | Update offered and installs | ◻ (lab channel only) |
 | Go back to the last good build (new) | — | 2 | Older build installs | ✖ blocked: Android refuses to install an older build over a newer one without uninstalling |

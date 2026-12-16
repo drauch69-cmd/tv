@@ -10,6 +10,21 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
+- **Rebuild Phase 3, first pass: resilience, built without a TV test** (2026-12-16, user: "make those two fixes, and
+  proceed to phase 3"; on lab). Fixes from the build 354 report: "Last exit" only for the app's own process ending badly
+  (the browser helper's "isolated not needed" exits are normal); the connection pill skips the first ping and needs two
+  poor readings in a row. Player: stall storm (4 in a minute) moves on and the stream is tried last for 4 h; 8 s stall
+  wait when a ready backup exists; second fall behind live in 2 min goes to a backup / other site; fresh link without
+  leaving the picture (expired signed address); playlist and pieces watched apart (`LoadWatch`): silent playlist =
+  engine restart (once a minute), pieces failing with the playlist fine = other engine, then the ladder; gone playlist
+  (404 twice) and refused pieces handled at once; live delay smooth (20 s, catches up at 1.02x) or low delay (Audio &
+  quality; low delay that runs dry twice in 3 min goes smooth for the watch); short live playlists start clear of their
+  oldest pieces (one restart, no seek); network blocking (2+ broken secure connections, in checks or in the player)
+  shows "turn on the VPN", from the checks as soon as nothing else is pending; 7-day failure tally atop reports. Lists:
+  site moves suggested on the phone (seen when the list page's own redirect lands on another site; a followed frame never
+  counts) and "not working" (3 bad reads over a day) with Remove / Keep; nothing moves by itself. Tunneling is not used in
+  Next (dropped). Phase 3 rule "one at a time with a TV check each" was waived by the user's go; the per-build checks
+  list the things to try.
 - **Rebuild Phase 2, slice 4: the rest of Phase 2, built without a TV test** (2026-12-16, user: "no live games on
   right now ... I'd rather continue to build out"; on lab): demo games switch (phone, until restart), 24/7 channels
   screen, Recent row (4), home loading screen; player: Audio & quality panel, the page's own numbered sources (read

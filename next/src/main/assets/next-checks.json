@@ -1,42 +1,34 @@
 [
   {
+    "id": "no-false-exit",
+    "text": "Close and reopen the app a few times, then copy the report: no \"Last exit … isolated not needed\" line."
+  },
+  {
+    "id": "pill-quiet",
+    "text": "On a good connection the Connection pill never appears, not even for a moment when a stream starts."
+  },
+  {
+    "id": "live-delay",
+    "text": "While a live stream plays, Audio & quality shows \"Live delay: smooth\"; switching to low delay restarts closer to live."
+  },
+  {
+    "id": "vpn-message",
+    "text": "With the VPN off (on a stream that needs it): within about 20 s the TV says \"The network is blocking this stream\" and to turn on the VPN."
+  },
+  {
+    "id": "stall-moves-on",
+    "text": "A stream that keeps freezing (4 times in a minute) moves to another source by itself. What happened? says \"keeps stalling\"."
+  },
+  {
+    "id": "tally",
+    "text": "After some trouble while watching, the report starts with a \"Last 7 days:\" line."
+  },
+  {
+    "id": "site-suggest",
+    "text": "If a list site moved to a new address or keeps failing for a day, the phone page shows it under Your lists with Move / Ignore or Remove / Keep."
+  },
+  {
     "id": "options",
-    "text": "On the TV home, the top bar has Options: it opens a menu with Send a link, What happened?, Check for updates, Head start, Demo games and Close."
-  },
-  {
-    "id": "demo-home",
-    "text": "Turn on Demo games (App card below). The TV home shows a featured card and a LIVE GAMES row."
-  },
-  {
-    "id": "league-screen",
-    "text": "On the TV, open a league under LEAGUES: its games show, grouped by day."
-  },
-  {
-    "id": "recent-row",
-    "text": "After playing something, Home shows it under RECENT."
-  },
-  {
-    "id": "audio-quality",
-    "text": "While a stream plays, open the bar (OK) and press Audio & quality: it lists qualities, or says there is only one."
-  },
-  {
-    "id": "sources-panel",
-    "text": "Sources lists this page's streams; on a site with its own Link 1 / Link 2 buttons, extra \"own page\" entries appear."
-  },
-  {
-    "id": "save-as-list",
-    "text": "Paste a list page link at the top of this page and press Save as list: it shows under Your lists with events."
-  },
-  {
-    "id": "backup-restore",
-    "text": "Save a backup (Backups), then Restore it: your lists stay the same."
-  },
-  {
-    "id": "pill",
-    "text": "On a bad connection, a yellow or red Connection pill shows top right in the player (and is gone when it's fine)."
-  },
-  {
-    "id": "click-rows",
-    "text": "A list whose rows have no link of their own (the site opens them with a click): picking a row plays it. What happened? says \"Opened the event by clicking its row\"."
+    "text": "Options on the TV home still opens its menu, and Demo games still fills the home."
   }
 ]
