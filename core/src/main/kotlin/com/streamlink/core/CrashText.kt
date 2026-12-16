@@ -112,6 +112,17 @@ object CrashText {
         return sb.toString()
     }
 
+    /** Exit reasons that mean something went wrong: signal, low memory, crash, native crash, freeze (ANR), too many resources, frozen. */
+    private val BAD = setOf(2, 3, 4, 5, 6, 9, 14)
+
+    /**
+     * Is this exit worth a report line? Only the app's own main process ([processName] equal to [packageName]), and
+     * only for a bad reason. The hidden browser's helper processes end all the time ("isolated not needed"), and a
+     * normal close, an update or the user stopping the app is no problem (build 354 report, 2026-12-16).
+     */
+    fun worthReporting(reason: Int, processName: String?, packageName: String): Boolean =
+        processName == packageName && reason in BAD
+
     /** Only exits newer than the last reported one are reported. */
     fun shouldReport(timestamp: Long, lastReported: Long): Boolean = timestamp > lastReported
 

@@ -149,10 +149,13 @@ object Crashes {
             }
             if (Build.VERSION.SDK_INT >= 30) {
                 val am = ctx.getSystemService(ActivityManager::class.java) ?: return
-                val last = am.getHistoricalProcessExitReasons(null, 0, 1).firstOrNull() ?: return
+                val exits = am.getHistoricalProcessExitReasons(null, 0, 8)
                 val seen = Graph.settings.long("last_exit_reported")
-                if (!CrashText.shouldReport(last.timestamp, seen)) return
-                Graph.settings.set("last_exit_reported", last.timestamp)
+                val newest = exits.maxOfOrNull { it.timestamp } ?: return
+                if (!CrashText.shouldReport(newest, seen)) return
+                Graph.settings.set("last_exit_reported", newest)
+                // Newest first; only the app's own process ending badly (not the browser's helpers, not a normal close).
+                val last = exits.firstOrNull { CrashText.shouldReport(it.timestamp, seen) && CrashText.worthReporting(it.reason, it.processName, ctx.packageName) } ?: return
                 Graph.log.pin(
                     Area.CRASH,
                     CrashText.exitLine(last.reason, last.importance, fmt(last.timestamp), last.description, last.status),

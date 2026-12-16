@@ -67,6 +67,12 @@ class CrashTextTest {
     }
 
     @Test fun reportOnce() {
+        assertTrue(CrashText.worthReporting(4, "com.app", "com.app"))
+        assertTrue(CrashText.worthReporting(6, "com.app", "com.app"))
+        assertFalse(CrashText.worthReporting(13, "com.app:sandboxed_process0", "com.app")) // the browser helper, "isolated not needed"
+        assertFalse(CrashText.worthReporting(4, "com.app:sandboxed_process0", "com.app"))
+        assertFalse(CrashText.worthReporting(16, "com.app", "com.app")) // updated
+        assertFalse(CrashText.worthReporting(10, "com.app", "com.app")) // user asked
         assertTrue(CrashText.shouldReport(10, 5))
         assertFalse(CrashText.shouldReport(5, 5))
     }

@@ -166,6 +166,8 @@ class PlayerActivity : Activity() {
         if (pinging) return
         pinging = true
         ping.clear()
+        pingCount = 0
+        badStreak = 0
         val gen = ++pingGen
         Thread({
             while (pinging && gen == pingGen) {
@@ -178,10 +180,19 @@ class PlayerActivity : Activity() {
         }, "ping").apply { isDaemon = true }.start()
     }
 
+    private var pingCount = 0
+    private var badStreak = 0
+
     private fun showPing(ms: Long?) {
+        // The first check after opening is often slow (the connection is still waking up): it is not counted.
+        if (pingCount++ == 0) return
         ping.add(ms)
         val r = ping.reading()
-        val bad = r.level == com.streamlink.core.PlayerStats.Level.SLOW || r.level == com.streamlink.core.PlayerStats.Level.TIGHT
+        val poor = r.level == com.streamlink.core.PlayerStats.Level.SLOW || r.level == com.streamlink.core.PlayerStats.Level.TIGHT
+        badStreak = if (poor) badStreak + 1 else 0
+        // Shown (and logged) only after two poor readings in a row, so one slow answer never flashes it.
+        val bad = badStreak >= 2
+        if (poor && !bad) return
         if (r.level != lastLevel && r.level != com.streamlink.core.PlayerStats.Level.MEASURING) {
             if (bad || lastLevel != null) Graph.log(Area.NET, "Connection ${r.level.name.lowercase()}: ${ping.summary()}")
             lastLevel = r.level
