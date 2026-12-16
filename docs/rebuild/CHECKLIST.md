@@ -58,8 +58,8 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| Featured card (photo, logos, score, status), focused on start | ◻ | 2 (look in 4) | Card shows the best live game | ◻ (built 2026-12-16, not TV-checked) |
-| Excitement ordering + flame ("heating up"), stickiness rules | ◻ | 4 | Card doesn't switch too eagerly; flames on close games | ◻ (built 2026-12-16, not TV-checked) |
+| Featured card (photo, logos, score, status), focused on start | ◻ | 2 (look in 4) | Card shows the best live game | ✅ (Lab build 366, TV-checked 2026-12-16) |
+| Excitement ordering + flame ("heating up"), stickiness rules | ◻ | 4 | Card doesn't switch too eagerly; flames on close games | ✅ (Lab build 366, TV-checked 2026-12-16) |
 | Underdog "upset" rule (football) | ◻ | 4 | Flame on a big underdog within a score | ◻ (built 2026-12-16, not TV-checked) |
 | Live games row, RedZone first (2+ NFL live) | ✅ (row), ◻ (RedZone rule, agent's choice) | 2 | RedZone first on Sunday | ◻ |
 | Games show before their streams ("Finding streams…") | ◻ | 2 | Cold start fills home in a few seconds | |
@@ -69,11 +69,11 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Loading screen on a stale return (scores > 15 min old) | ◻ | 2 | After days away, fresh home | |
 | Home updated quietly while a stream plays | ◻ | 2 | Home current right after Back | |
 | Logos from ESPN, cached | ✅ | 2 | Logos on cards | ◻ |
-| Sport photos (upload, focus point, fade sliders) | ◻ | 4 | Photo framed as on the phone | ◻ (built 2026-12-16, not TV-checked) |
-| City photos (Unsplash), Next photo, credit | ◻ | 4 | Photo of the game's city | ◻ (built 2026-12-16, not TV-checked) |
+| Sport photos (upload, focus point, fade sliders) | ◻ | 4 | Photo framed as on the phone | ✅ (Lab build 366, TV-checked 2026-12-16) |
+| City photos (Unsplash), Next photo, credit | ◻ | 4 | Photo of the game's city | ✅ (Lab build 366, TV-checked 2026-12-16) |
 | Demo games (phone checkbox) | ◻ | 4 | Made-up games fill home | ◻ |
 | Options sheet (send a link, updates, head start, close, QR) | ◻ | 2 | Sheet opens from the top bar | ◻ (one Options button; update button shows only when ready) |
-| Favourite teams first (new) | — | 4 | Favourite's game leads | ◻ (built 2026-12-16, not TV-checked) |
+| Favourite teams first (new) | — | 4 | Favourite's game leads | ✅ (Lab build 366, TV-checked 2026-12-16) |
 | Continue watching from the featured card (new) | — | 4 | One press resumes a live game | ◻ (built 2026-12-16, not TV-checked) |
 
 ## 5. Finding the stream
@@ -112,7 +112,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Low delay vs smooth; smooth catches up at ≤1.02×; low-delay memory per stream | ◻ | 3 | Steady delay, no drift | ◻ (choice in Audio & quality; no per-stream memory) |
 | Short live playlists: play point inside the list (never seek during the first pieces) | ◻ | 3 | Fewer "fell behind live" | ◻ |
 | Expiring access codes renewed | ◻ | 3 | "Access code expired; getting a fresh address" then plays | ◻ |
-| Player overlay: Play/Pause, Go live, Sources, Games, More | ✅ (old bar) | 1 (Games in 4) | Buttons work with the remote | ◻ (built 2026-12-16, not TV-checked) |
+| Player overlay: Play/Pause, Go live, Sources, Games, More | ✅ (old bar) | 1 (Games in 4) | Buttons work with the remote | ✅ (Lab build 366, TV-checked 2026-12-16) |
 | Audio & quality panel | ✅ | 2 | Switch quality | ◻ |
 | Sources panel (playable, this site, other site; uses ready backups) | ✅ | 2 | Pick a source | ◻ |
 | Picked source fails → back to the stream underneath | ◻ | 2 | One Back leaves the player | ◻ |

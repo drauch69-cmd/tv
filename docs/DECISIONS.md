@@ -10,6 +10,10 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
+- **Phase 4 TV results, Lab build 366** (2026-12-16, user's report): 6 pass, 0 fail. Passed: Sports look on home,
+  sport photo, city photo, player bar, favourite team leads, flame. Not seen yet (no chance on the TV): Other live games
+  tiles in the player (needs 2+ live games of one sport) and Continue watching. Report clean: a saved address answered
+  403, the page was searched again, picture after 2.3 s.
 - **Rebuild Phase 4, first pass: the Sports look and extras, built without a TV test** (2026-12-16, user: "don't make
   those 2 changes but proceed with the greater plan" and asked whether the UI will look like before; on lab). Not made
   (user): "Save as list" when Play finds nothing on a list page, and counting "no stream found" in the tally. Look as in
