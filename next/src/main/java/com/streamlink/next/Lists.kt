@@ -6,8 +6,10 @@ import android.view.ViewGroup
 import com.streamlink.core.CachedList
 import com.streamlink.core.ListCachePolicy
 import com.streamlink.core.ListItem
+import com.streamlink.core.ListReadLogic
 import com.streamlink.core.ListRecipe
 import com.streamlink.core.ListResult
+import com.streamlink.core.ListStatus
 import com.streamlink.core.SavedList
 import com.streamlink.core.SavedListsJson
 import com.streamlink.core.UrlText
@@ -47,6 +49,60 @@ object Lists {
     fun init() {
         Graph.onMode { mode -> if (mode == Mode.Idle) main.post { next() } }
         loadRecipes()
+        loadBackoff()
+        main.postDelayed(ticker, TICK_MS)
+    }
+
+    // ---- which reads happen: a timer, back-off for failing lists, skip lists with nothing on ----
+
+    private const val TICK_MS = 60_000L
+    /** Bad reads in a row per list (failed or no events) and when the last one was. Saved in settings "list_backoff". */
+    private val bad = HashMap<String, Pair<Int, Long>>()
+    private val note = HashMap<String, String>()
+    private val ticker = object : Runnable { override fun run() { refreshDue(); main.postDelayed(this, TICK_MS) } }
+
+    private fun loadBackoff() {
+        val o = Graph.settings.obj("list_backoff") ?: return
+        o.keys().forEach { k -> o.optJSONArray(k)?.let { a -> bad[k] = a.optInt(0) to a.optLong(1) } }
+    }
+
+    private fun saveBackoff() {
+        val o = JSONObject()
+        bad.forEach { (k, v) -> o.put(k, org.json.JSONArray().put(v.first).put(v.second)) }
+        Graph.settings.set("list_backoff", o)
+    }
+
+    /** Logs a list's hold/skip line only when it changes (the timer runs every minute). */
+    private fun noteOnce(id: String, text: String) {
+        if (note[id] == text) return
+        note[id] = text
+        if (text.isNotEmpty()) Graph.log(Area.LIST, text)
+    }
+
+    /**
+     * Queues the lists that are due: every 5 min (90 s around a start); not a list on back-off (3 bad reads in a row:
+     * 30 min, then 2 h), and not a list with nothing on now or soon (still every 2 h). "Read again" always reads.
+     */
+    private fun refreshDue() {
+        val now = System.currentTimeMillis()
+        val games = Scores.games()
+        all().forEach { l ->
+            val c = cached(l.id)
+            val items = c?.result?.items.orEmpty()
+            val readAt = c?.readAt ?: 0L
+            if (readAt > 0 && now - readAt < ListReadLogic.nextReadDelay(items, now)) return@forEach
+            val host = com.streamlink.core.UrlText.host(l.url)
+            val (streak, lastBad) = bad[l.id] ?: (0 to 0L)
+            val wait = ListReadLogic.backoffMs(streak)
+            if (wait > 0 && now - lastBad < wait) {
+                return@forEach noteOnce(l.id, "List: holding $host ($streak bad reads in a row; next try in ${(wait - (now - lastBad)) / 60_000 + 1} min)")
+            }
+            if (!ListReadLogic.worthReading(l.sports, items, { ListStatus.byTime(it, now) }, games, readAt.takeIf { it > 0 }, now)) {
+                return@forEach noteOnce(l.id, "List: skipped $host (nothing on now or soon; read again within 2 h)")
+            }
+            noteOnce(l.id, "")
+            read(l.id, due = true)
+        }
     }
 
     // ---- the lists ----
@@ -121,17 +177,14 @@ object Lists {
         readingId = null
     }
 
-    /** Reads every list not read within [FRESH_MS]. */
-    fun refreshStale() {
-        val now = System.currentTimeMillis()
-        all().forEach { l -> if ((cached(l.id)?.readAt ?: 0L) < now - FRESH_MS) read(l.id) }
-    }
+    /** A screen opened: reads the lists that are due (see [refreshDue]). */
+    fun refreshStale() = main.post { refreshDue() }
 
-    /** Queues a read (any thread; the queue lives on the main thread). */
-    fun read(id: String, force: Boolean = false) {
+    /** Queues a read (any thread; the queue lives on the main thread). [due]: the timer already decided. */
+    fun read(id: String, force: Boolean = false, due: Boolean = false) {
         main.post {
             if (id == readingId || id in queue) return@post
-            if (!force && (cached(id)?.readAt ?: 0L) > System.currentTimeMillis() - FRESH_MS) return@post
+            if (!force && !due && (cached(id)?.readAt ?: 0L) > System.currentTimeMillis() - FRESH_MS) return@post
             if (force) queue.addFirst(id) else queue.addLast(id)
             changed()
             next()
@@ -151,6 +204,8 @@ object Lists {
     private fun done(id: String, r: ListResult) {
         reader = null
         readingId = null
+        if (ListReadLogic.isBad(r)) bad[id] = ((bad[id]?.first ?: 0) + 1) to System.currentTimeMillis() else bad.remove(id)
+        saveBackoff()
         if (ListCachePolicy.shouldSave(r)) {
             loadCache()
             synchronized(cache) { cache[id] = CachedList(r, System.currentTimeMillis()) }

@@ -43,6 +43,7 @@ object Graph {
     val FACT_KINDS = listOf(
         FactKind(Facts.LAST_ADDRESS, "Last address that played, per page", ttlMs = 24 * HOUR, max = 50),
         FactKind(Facts.SERVER_REFERER, "Referer each stream server accepted", ttlMs = 7 * DAY, max = 100),
+        FactKind(Facts.OFFLINE, "Events whose stream was offline (for 15 min)", ttlMs = 15 * 60_000L, max = 50),
         FactKind(Facts.QUICK_READ, "List sites that read the quick way (or need the browser)", ttlMs = 30 * DAY, max = 100),
     )
 
@@ -81,6 +82,7 @@ object Facts {
     const val LAST_ADDRESS = "last_address"
     const val SERVER_REFERER = "server_referer"
     const val QUICK_READ = "quick_read"
+    const val OFFLINE = "offline"
 }
 
 /** A [TextSlot] in a file, written whole through a temporary file so a crash never leaves half a document. */

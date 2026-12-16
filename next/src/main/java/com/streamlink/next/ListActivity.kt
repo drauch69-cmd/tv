@@ -91,7 +91,8 @@ class ListActivity : Activity() {
             col.addView(Ui.text(ctx, section.label, Ui.Type.LABEL, if (section.status == ListStatus.LIVE) Ui.LIVE else Ui.TEXT2).apply {
                 setPadding(0, Ui.dp(ctx, 28), 0, Ui.dp(ctx, 8))
             })
-            section.items.forEach { col.addView(row(it, now, games), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(ctx, 8) }) }
+            // An event whose stream was offline in the last 15 min goes to the end of its section.
+            section.items.sortedBy { isOffline(it) }.forEach { col.addView(row(it, now, games), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(ctx, 8) }) }
         }
         restoreFocus()
     }
@@ -117,9 +118,12 @@ class ListActivity : Activity() {
         ListSections.meta(item, now, games = games).takeIf { it.isNotEmpty() }?.let { words.addView(Ui.text(ctx, it, Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 }) }
         r.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
         val b = ListSections.badge(item, now, games)
-        r.addView(Ui.text(ctx, b.text, Ui.Type.LABEL, if (b.live) Ui.LIVE else Ui.TEXT2).apply { setPadding(Ui.dp(ctx, 16), 0, 0, 0) })
+        val off = isOffline(item)
+        r.addView(Ui.text(ctx, if (off) "Offline" else b.text, Ui.Type.LABEL, if (b.live && !off) Ui.LIVE else Ui.TEXT2).apply { setPadding(Ui.dp(ctx, 16), 0, 0, 0) })
         return r
     }
+
+    private fun isOffline(item: ListItem) = Graph.facts.get(Facts.OFFLINE, item.url) != null
 
     private fun shape(fill: Int, ring: Int?) = GradientDrawable().apply {
         cornerRadius = Ui.dp(this@ListActivity, 12).toFloat()

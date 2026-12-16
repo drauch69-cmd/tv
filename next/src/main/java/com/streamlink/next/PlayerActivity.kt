@@ -70,6 +70,8 @@ class PlayerActivity : Activity() {
     private var t0 = 0L
     private var pictureSeen = false
     private var offline = false
+    /** The address this play was opened with (an event's own page): its offline mark is kept under it. */
+    private var startUrl = ""
     /** Other sites' pages for the same game (from your other lists), best first; [altAt] = the next one to try. */
     private var alts: List<Alt> = emptyList()
     private var altAt = 0
@@ -166,6 +168,7 @@ class PlayerActivity : Activity() {
         val url = i.getStringExtra(EXTRA_URL) ?: return finish()
         stopAll()
         pageUrl = url
+        startUrl = url
         sources = emptyList()
         index = 0
         offline = false
@@ -312,6 +315,7 @@ class PlayerActivity : Activity() {
                 main.removeCallbacks(keeper)
                 main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.FIRST_AFTER_MS)
                 sources.getOrNull(index)?.let { Graph.facts.put(Facts.LAST_ADDRESS, pageUrl, Finder.sourceJson(it)) }
+                if (Graph.facts.get(Facts.OFFLINE, startUrl) != null) Graph.facts.forget(Facts.OFFLINE, startUrl)
             }
             effects(brain.on(Event.Picture(now())))
         }
@@ -414,6 +418,7 @@ class PlayerActivity : Activity() {
 
     private fun showNoStream() {
         Graph.mode = Mode.Idle
+        if (offline && startUrl.isNotEmpty()) Graph.facts.put(Facts.OFFLINE, startUrl, "1")
         panel.removeAllViews()
         panel.addView(Ui.text(this, if (offline) "This stream looks offline" else "No working stream", Ui.Type.TITLE))
         panel.addView(Ui.text(this,
