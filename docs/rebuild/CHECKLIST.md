@@ -33,7 +33,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | One reader for the app, one queue; pauses during video | ◻ | 2 | No stutter while playing; lists fresh after | ◻ |
 | Back-off for failing lists; skip lists with nothing on | ◻ | 2 | "holding" / "skipped" lines | ◻ |
 | Several sports per list (tags) | ◻ | 2 | Games land under each tagged league | ◻ |
-| Ranks by site; site groups on the phone | ◻ | 2 | Best-ranked site's stream is first | ◻ part (ranks used; not settable yet) |
+| Ranks by site; site groups on the phone | ◻ | 2 | Best-ranked site's stream is first | ◻ (rank control on the phone built 2026-12-16, not TV-checked) |
 | Rename a list; edit a list's address | ◻ | 2 | Name / games update on the TV | ◻ part (rename on phone; address by API only) |
 | Remove a list | ✅ | 2 | List gone everywhere | ◻ |
 | Site times with no zone read via recipe `zone` | ◻ | 2 | Kickoff times right on Buffstreams-type sites | ◻ |

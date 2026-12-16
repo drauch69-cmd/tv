@@ -236,10 +236,24 @@ function drawSuggestions(list) {
       '<button onclick="removeSite(\'' + site + '\')">Remove its lists</button> <button onclick="dismissSite(\'' + site + '\')">Keep</button></span></div>';
   }).join('');
 }
+function siteHead(l, nSites, nRanked) {
+  if (l.site === siteHead.last) return '';
+  siteHead.last = l.site;
+  const max = Math.min(nSites, nRanked + (l.rank ? 0 : 1));
+  let opts = '<option value="0"' + (l.rank ? '' : ' selected') + '>Unranked</option>';
+  for (let r = 1; r <= max; r++) opts += '<option value="' + r + '"' + (l.rank === r ? ' selected' : '') + '>Rank #' + r + '</option>';
+  return '<div class="fact"><span><b>' + esc(l.site) + '</b></span><span><select aria-label="Rank for ' + esc(l.site) +
+    '" onchange="rankList(\'' + esc(l.id) + '\', this.value)">' + opts + '</select></span></div>';
+}
+async function rankList(id, rank) { drawLists(await post('lists/rank', {id, rank: Number(rank)})); }
 function drawLists(j) {
+  siteHead.last = undefined;
   shownLists = j.lists;
+  // Ranks belong to sites (as in Sports): a site's lists share one rank; #1's streams come first wherever a game has several.
+  const sites = [...new Set(j.lists.map(l => l.site))];
+  const nRanked = new Set(j.lists.filter(l => l.rank).map(l => l.site)).size;
   $('lists').innerHTML = drawSuggestions(j.suggestions || []) + (j.lists.length ? '' : '<div class="msg">No lists yet.</div>') + j.lists.map(l =>
-    '<div class="fact"><span><b>' + esc(l.name) + '</b><br><span class="msg">' +
+    siteHead(l, sites.length, nRanked) + '<div class="fact"><span><b>' + esc(l.name) + '</b><br><span class="msg">' +
     (l.reading ? 'reading…' : (l.error ? '<span class="warn">' + esc(l.error) + '</span>' : l.events + ' events, ' + l.live + ' live · ' + ago(l.readAt))) +
     '</span><br>' + chips(l.id, l.sports, 'toggleSport') + '</span><span>' +
     '<button onclick="readList(\'' + esc(l.id) + '\')">Read</button> ' +

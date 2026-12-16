@@ -135,8 +135,17 @@ object Lists {
         return m.added to m.skipped
     }
 
+    /** Gives list [id]'s site rank [rank] (1 = best; null = unranked); the other ranked sites move down (core [Ranking.set]). */
+    fun setRank(id: String, rank: Int?): Boolean {
+        val lists = all()
+        if (lists.none { it.id == id }) return false
+        save(com.streamlink.core.Ranking.set(lists, id, rank))
+        Graph.log(Area.LIST, if (rank == null) "A site's lists are now unranked" else "A site's lists are now ranked #$rank")
+        return true
+    }
+
     fun remove(id: String) {
-        save(all().filterNot { it.id == id })
+        save(com.streamlink.core.Ranking.normalize(all().filterNot { it.id == id }))
         loadCache()
         synchronized(cache) { cache.remove(id) }
         saveCache()

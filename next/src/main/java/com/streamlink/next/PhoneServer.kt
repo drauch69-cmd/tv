@@ -173,6 +173,11 @@ object PhoneServer {
                 Lists.add(b.optString("name"), url, sportsOf(b))
                 json(out, listsJson())
             }
+            r.method == "POST" && api == "lists/rank" -> {
+                val b = body(r)
+                Lists.setRank(b.optString("id"), b.optInt("rank", 0).takeIf { it >= 1 })
+                json(out, listsJson())
+            }
             r.method == "POST" && api == "lists/remove" -> { Lists.remove(body(r).optString("id")); json(out, listsJson()) }
             r.method == "POST" && api == "lists/move" -> { Lists.applyMove(body(r).optString("site")); json(out, listsJson()) }
             r.method == "POST" && api == "lists/dismiss" -> { Lists.dismiss(body(r).optString("site")); json(out, listsJson()) }
@@ -282,10 +287,11 @@ object PhoneServer {
     private fun listsJson(): JSONObject {
         val now = System.currentTimeMillis()
         val a = JSONArray()
-        Lists.all().forEach { l ->
+        com.streamlink.core.Ranking.sorted(Lists.all()).forEach { l ->
             val c = Lists.cached(l.id)
             val items = c?.result?.items.orEmpty()
             a.put(JSONObject().put("id", l.id).put("name", l.name).put("url", l.url).put("sports", JSONArray(l.sports.toList()))
+                .put("rank", l.rank ?: 0).put("site", com.streamlink.core.Ranking.siteOf(l))
                 .put("events", items.size)
                 .put("live", items.count { com.streamlink.core.ListStatus.byTime(it, now) == com.streamlink.core.ListStatus.LIVE })
                 .put("readAt", c?.readAt ?: 0).put("reading", Lists.isReading(l.id))

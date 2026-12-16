@@ -46,5 +46,9 @@
   {
     "id": "find-tricks",
     "text": "Play a game from a site where Next used to find nothing: Report may show \"Found the player…; tapping its middle\", \"pressing source button…\" or \"Gave a popup an empty hidden window\", and the game plays."
+  },
+  {
+    "id": "ranking",
+    "text": "On the phone's Lists section, each site has a Rank picker; give a site Rank #1, and on the TV a game that several sites carry plays that site's stream first."
   }
 ]

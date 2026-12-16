@@ -22,7 +22,9 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   Sports and tapped up to 6 times, else the page middle), source buttons pressed (5 s, then 10 s later, at most 2,
   only with nothing seen and no real player), repeating requests checked as possible playlists (at most 6), popups
   given an empty throwaway window (at most 3). Player: Sports' forgiving HLS/TS readers copied in, and other-site
-  requests get only a browser's cross-site headers. Learned per-site habits stay out.
+  requests get only a browser's cross-site headers. Learned per-site habits stay out. List ranking (user: "the list
+  ranking system [is] missing"): Next already ordered streams by rank, but had no way to set one; the phone's Lists
+  section now groups lists by site with a Rank #1… / Unranked picker per site, as in Sports (core Ranking rules).
 - **League pages and the connection chip as in Sports** (2026-12-16, user: "I'd like the leagues pages to match sports
   too", then "Do all your recommendations" and the ping back in the player menu, lower left). League page: header
   ("Leagues", sport, All games, "Re-reads your pages by itself" with the last read time; press or Menu re-reads now),
