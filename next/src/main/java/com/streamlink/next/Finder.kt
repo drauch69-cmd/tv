@@ -120,6 +120,22 @@ class Finder(
 
     private fun asset(name: String) = holder.context.assets.open(name).bufferedReader().use { it.readText() }
 
+    /** The page's HTML as last read for the sample (capped at 2 MB). */
+    @Volatile private var pageHtml = ""
+
+    private fun snapHtml() {
+        val w = web ?: return
+        if (done) return
+        try {
+            w.evaluateJavascript("document.documentElement.outerHTML") { raw ->
+                try {
+                    val text = org.json.JSONArray("[" + (raw ?: "null") + "]").optString(0, "")
+                    if (text.isNotEmpty()) pageHtml = text.take(2_000_000)
+                } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
+    }
+
     private inner class Client : WebViewClient() {
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {}
 
@@ -129,6 +145,8 @@ class Finder(
             Graph.log(Area.FIND, "Page loaded after ${secs()}")
             mark(Timing.LOADED)
             try { onLoaded?.invoke() } catch (_: Exception) {}
+            // For Save sample: the page as it stands a few seconds in (after its player set up), read without waiting on it.
+            if (timed) for (d in longArrayOf(4_000L, 12_000L)) main.postDelayed({ snapHtml() }, d)
             if (clickRef != null) return run { main.postDelayed({ clickRow() }, CLICK_SETTLE_MS) }
             for (d in TAP_AT_MS) main.postDelayed({ tap() }, d)
         }
@@ -287,7 +305,7 @@ class Finder(
         Graph.log(Area.FIND, if (passed.isEmpty()) "No stream: $why" else "Found ${passed.size} stream(s) after ${secs()} ($why)")
         // The page's picture and HTML are not kept (they need the browser alive a moment longer); its address and result are.
         if (timed) try {
-            SampleRecorder.streamPage(pageUrl, "", null, if (passed.isEmpty()) "no stream: $why" else "found ${passed.size} stream(s) ($why)")
+            SampleRecorder.streamPage(pageUrl, pageHtml, null, if (passed.isEmpty()) "no stream: $why" else "found ${passed.size} stream(s) ($why)")
         } catch (_: Throwable) {}
         val keep = if (onPageSources != null && loaded) web else null
         if (keep != null) web = null // the late read below owns it now
