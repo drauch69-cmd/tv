@@ -4,6 +4,15 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Review fixes on lab** (2026-12-15, user's go: "do all the fixes you think are worth it, push to lab"): from three
+  code reviews. Audio errors with tunneling off no longer loop on "play without tunneling"; failed piece connections
+  are always closed; piece read timeout 30 s -> 10 s (a hung piece is retried before the 20 s stall check reloads the
+  page); smooth mode may catch up at 1.02x plus a once-a-minute "Live delay now" line; no crash when the TV's browser
+  engine is missing or updating (`SafeWeb.create`); the clean player drops its web view when the renderer dies; the
+  phone server refuses requests not addressed to a local name/number (`HostCheck`); Wi-Fi lock while playing; phone
+  server and home errors are logged. Not tested on the TV. Check on Lab: long smooth game (does "Live delay now" stay
+  flat, speed above 1.00 after a stall, also when tunneled?), fewer "fell behind live", phone page still works by IP.
+  Not done (deliberately): `Report.muted` during prefetch (prefetch stops when a play starts), signing-key rotation.
 - **Home empty right after kickoff** (2026-12-13, build 325 report + user's go on option 1): ESPN was checked at 12:00:44,
   before the noon NFL kickoffs, so no NFL game was live and the next NFL check was 5 min away; Live games and the
   featured card stayed empty though the lists had streams. Now a league also gets the 30 s checks when a game starts

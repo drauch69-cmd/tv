@@ -209,7 +209,10 @@ class MainActivity : Activity() {
                 android.os.Process.setThreadPriority(if (behind) android.os.Process.THREAD_PRIORITY_BACKGROUND
                     else android.os.Process.THREAD_PRIORITY_DISPLAY)
             } catch (_: Exception) {}
-            val m = try { timedHome(app, games, now) } catch (_: Exception) { return@execute }
+            val m = try { timedHome(app, games, now) } catch (e: Exception) {
+                Report.log("Home: couldn't update (${e.javaClass.simpleName}: ${(e.message ?: "").take(120)})")
+                return@execute
+            }
             main.post { if (gen == homeGen && !isFinishing && !isDestroyed) applyHome(m) }
         }
     }

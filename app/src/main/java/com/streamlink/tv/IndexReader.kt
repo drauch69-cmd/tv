@@ -176,6 +176,10 @@ class IndexReader(private val context: Context, private val holder: ViewGroup) {
         lookMode = false
         blocked.set(0)
         val wv = createWebView(url)
+        if (wv == null) {
+            main.post { if (!done && gen == generation) finish(fail("The TV's browser engine isn't available")) }
+            return
+        }
         webView = wv
         // A fixed desktop-ish size, so pages lay out their list and not a phone menu.
         holder.addView(wv, ViewGroup.LayoutParams(1280, 720))
@@ -364,8 +368,8 @@ class IndexReader(private val context: Context, private val holder: ViewGroup) {
         return out.toByteArray()
     }
 
-    private fun createWebView(url: String): WebView {
-        val wv = WebView(context)
+    private fun createWebView(url: String): WebView? {
+        val wv = SafeWeb.create(context, "List") ?: return null
         wv.isFocusable = false
         wv.isFocusableInTouchMode = false
         SafeWeb.configure(wv)

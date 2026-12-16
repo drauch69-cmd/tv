@@ -130,6 +130,11 @@ class CleanPlayerActivity : Activity() {
                 request?.let { intercept(it) }
 
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                // The view is unusable from here on: drop it now, so nothing later (commands from the phone, the
+                // snapshot tick, onDestroy's stopLoading/loadUrl) calls into a dead renderer.
+                val dead = web
+                web = null
+                SafeWeb.dispose(dead)
                 main.post { fail("the browser engine crashed") }
                 return true
             }

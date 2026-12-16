@@ -39,8 +39,9 @@ enum class Failure(val label: String) {
                 errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
                 errorCode == PlaybackException.ERROR_CODE_TIMEOUT -> NETWORK
             errorCode in 3000..3999 -> BAD_DATA
-            errorCode in 4000..4999 -> DECODER
-            errorCode in 5000..5999 -> TUNNEL_AUDIO
+            // Audio output errors with tunneling not to blame (it was off, or the picture was already up and the
+            // audio fine) are a sound-device problem: the normal rescue order, not "play without tunneling" again.
+            errorCode in 4000..5999 -> DECODER
             else -> OTHER
         }
 

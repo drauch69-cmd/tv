@@ -20,6 +20,9 @@ class FailureTest {
         assertEquals(Failure.NETWORK, of(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
         assertEquals(Failure.BAD_DATA, of(PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED))
         assertEquals(Failure.DECODER, of(PlaybackException.ERROR_CODE_DECODING_FAILED))
+        // An audio output error with tunneling not to blame must not loop on "play without tunneling".
+        assertEquals(Failure.DECODER, of(PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED))
+        assertEquals(Failure.TUNNEL_AUDIO, of(PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED, tunnel = true))
         assertEquals(Failure.OTHER, of(PlaybackException.ERROR_CODE_UNSPECIFIED))
     }
 
