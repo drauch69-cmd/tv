@@ -43,11 +43,13 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
     <div id="listMsg" class="msg"></div>
   </div>
 
-  <h2>Bring your lists from StreamLink Sports</h2>
+  <h2>Backups</h2>
   <div class="card">
-    <div class="msg">On the Sports phone page, download a settings backup. Then choose that file here. Lists you already have stay as they are.</div>
-    <input id="backup" type="file" accept=".zip,application/zip" style="margin-top:8px">
-    <div class="row"><button onclick="importBackup()">Import lists</button></div>
+    <div class="msg">Save a backup of this app (lists, choices, learned facts) to your phone.</div>
+    <div class="row"><button onclick="saveBackup()">Save a backup</button></div>
+    <div class="msg" style="margin-top:12px">Restore: choose a StreamLink Next backup (replaces everything), or a StreamLink Sports settings backup (adds its lists; lists you already have stay as they are).</div>
+    <input id="backup" type="file" accept=".zip,.json,application/zip,application/json" style="margin-top:8px">
+    <div class="row"><button onclick="importBackup()">Restore</button></div>
     <div id="importMsg" class="msg"></div>
   </div>
 
@@ -173,12 +175,25 @@ async function renameList(id, name) {
   drawLists(await post('lists/rename', {id, name: n}));
 }
 async function readList(id) { drawLists(await post('lists/read', {id})); }
+async function saveBackup() {
+  try {
+    const t = await (await api('backup')).text();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([t], {type: 'application/json'}));
+    a.download = 'streamlink-next-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    $('importMsg').innerHTML = '<span class="ok">Backup saved.</span>';
+  } catch (e) { $('importMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+}
 async function importBackup() {
   const f = $('backup').files[0];
   if (!f) { $('importMsg').textContent = 'Choose the backup file first.'; return; }
+  const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+  const zip = head[0] === 0x50 && head[1] === 0x4b; // "PK": a Sports backup
+  if (!zip && !confirm('Restore this backup? It replaces your lists and choices on the TV.')) return;
   $('importMsg').textContent = 'Sending…';
   try {
-    const j = await (await api('import', {method: 'POST', body: f, headers: {'Content-Type': 'application/zip'}})).json();
+    const j = await (await api(zip ? 'import' : 'restore', {method: 'POST', body: f, headers: {'Content-Type': zip ? 'application/zip' : 'application/json'}})).json();
     $('importMsg').innerHTML = '<span class="ok">' + esc(j.message || 'Done.') + '</span>';
     if (j.lists) drawLists(j);
   } catch (e) { $('importMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }

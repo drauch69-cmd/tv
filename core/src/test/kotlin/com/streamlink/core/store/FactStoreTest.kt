@@ -58,4 +58,22 @@ class FactStoreTest {
     @Test(expected = IllegalArgumentException::class) fun unknownKindIsAProgrammingError() {
         store().put("nope", "a", "1")
     }
+
+    @Test fun backupRoundTripReplacesEverything() {
+        val a = store(); a.put("habit", "a.example", "1"); a.put("server", "s1", "2")
+        val backup = a.export()
+        val other = FactStore(MemorySlot(), kinds) { now }
+        other.put("habit", "b.example", "9")
+        assertEquals(true, other.import(backup))
+        assertNull(other.get("habit", "b.example"))
+        assertEquals("1", other.get("habit", "a.example"))
+        assertEquals(2, other.all().size)
+    }
+
+    @Test fun refusesWhatIsNotAFactDocument() {
+        val s = store(); s.put("habit", "a.example", "1")
+        assertEquals(false, s.import("not json"))
+        assertEquals(false, s.import("""{"version":99,"facts":[]}"""))
+        assertEquals("1", s.get("habit", "a.example"))
+    }
 }

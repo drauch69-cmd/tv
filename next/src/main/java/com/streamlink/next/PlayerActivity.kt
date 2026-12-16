@@ -16,7 +16,9 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -96,6 +98,7 @@ class PlayerActivity : Activity() {
             Ui.button(ctx, "Play / Pause") { playPause() },
             Ui.button(ctx, "Go live") { goLive() },
             Ui.button(ctx, "Sources") { pickSource() },
+            Ui.button(ctx, "Audio & quality") { pickTracks() },
             Ui.button(ctx, "What happened?") { startActivity(Intent(ctx, ReportActivity::class.java)) },
         ).apply {
             visibility = View.GONE
@@ -185,6 +188,7 @@ class PlayerActivity : Activity() {
         releasePlayer()
         pageUrl = alt.url
         sources = emptyList()
+        pageSources = emptyList()
         index = 0
         find(onEmpty)
     }
@@ -195,7 +199,8 @@ class PlayerActivity : Activity() {
         status.text = "Finding the stream…"
         status.visibility = View.VISIBLE
         finder?.cancel()
-        finder = Finder(holder) { set -> found(set, onEmpty) }.also { it.find(pageUrl) }
+        val page = pageUrl
+        finder = Finder(holder, onPageSources = { extra -> pageSourcesFound(page, extra) }) { set -> found(set, onEmpty) }.also { it.find(pageUrl) }
     }
 
     private fun found(set: StreamSet, onEmpty: (() -> Unit)?) {
@@ -385,19 +390,86 @@ class PlayerActivity : Activity() {
         tryAgain.requestFocus()
     }
 
+    /** The page's own numbered sources: offered in Sources as other pages of this site (each is searched like a sent link). */
+    private var pageSources: List<Alt> = emptyList()
+
+    private fun pageSourcesFound(page: String, extra: List<Pair<String, String>>) {
+        if (page != pageUrl || isFinishing) return
+        pageSources = extra.map { (label, url) -> Alt(url, label) }
+    }
+
+    /** One choice in the Audio & quality panel: a track of one group, or Auto (group null). */
+    private class Choice(val label: String, val type: Int, val group: androidx.media3.common.Tracks.Group?, val track: Int, val current: Boolean)
+
+    /** Audio & quality: Auto plus each picture size (biggest first), then the sound tracks when there is more than one. */
+    private fun pickTracks() {
+        val p = player ?: return
+        val tracks = p.currentTracks
+        val forced = p.trackSelectionParameters.overrides.keys
+        val choices = ArrayList<Choice>()
+        val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+        val sizes = video.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
+            .sortedWith(compareByDescending<Pair<androidx.media3.common.Tracks.Group, Int>> { it.first.getTrackFormat(it.second).height }
+                .thenByDescending { it.first.getTrackFormat(it.second).bitrate })
+        val videoForced = video.any { it.mediaTrackGroup in forced }
+        if (sizes.size > 1) {
+            choices.add(Choice("Quality: Auto", C.TRACK_TYPE_VIDEO, null, -1, !videoForced))
+            sizes.forEach { (g, i) ->
+                val f = g.getTrackFormat(i)
+                val res = if (f.height > 0) "${f.height}p" else "Video"
+                val rate = if (f.bitrate > 0) " · " + String.format(Locale.US, "%.1f Mbps", f.bitrate / 1_000_000.0) else ""
+                choices.add(Choice("Quality: $res$rate", C.TRACK_TYPE_VIDEO, g, i, videoForced && g.isTrackSelected(i)))
+            }
+        }
+        val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+            .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
+        if (audio.size > 1) {
+            audio.forEachIndexed { n, (g, i) ->
+                val f = g.getTrackFormat(i)
+                val name = listOfNotNull(f.label, f.language?.let { java.util.Locale(it).displayLanguage.ifBlank { it } })
+                    .distinct().joinToString(" · ").ifBlank { "Sound ${n + 1}" }
+                val ch = when (f.channelCount) { 1 -> " (mono)"; 2 -> ""; in 3..16 -> " (surround)"; else -> "" }
+                choices.add(Choice("Sound: $name$ch", C.TRACK_TYPE_AUDIO, g, i, g.isTrackSelected(i)))
+            }
+        }
+        if (choices.isEmpty()) {
+            status.text = "This stream has only one quality and one sound track"
+            status.visibility = View.VISIBLE
+            main.postDelayed({ if (pictureSeen) status.visibility = View.GONE }, 3000)
+            return
+        }
+        val names = choices.map { (if (it.current) "✓ " else "") + it.label }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Audio & quality").setItems(names) { _, which -> choose(choices[which]) }.show()
+    }
+
+    private fun choose(c: Choice) {
+        val p = player ?: return
+        val params = p.trackSelectionParameters.buildUpon()
+        if (c.group == null) params.clearOverridesOfType(c.type)
+        else params.setOverrideForType(TrackSelectionOverride(c.group.mediaTrackGroup, c.track))
+        p.trackSelectionParameters = params.build()
+        Graph.log(Area.PLAY, "Viewer set ${c.label}")
+    }
+
     /** Sources: the streams found on this page, then the same game on your other lists' sites. */
     private fun pickSource() {
-        if (sources.isEmpty() && alts.isEmpty()) return
+        if (sources.isEmpty() && alts.isEmpty() && pageSources.isEmpty()) return
         val here = sources.mapIndexed { i, s -> (if (i == index) "▶ " else "") + s.label.ifBlank { "Source ${i + 1}" } + "  · this site" }
+        val pages = pageSources.map { a -> a.label + "  · this site, own page" }
         val other = alts.map { a -> (if (a.url == pageUrl) "▶ " else "") + a.label + "  · other site" }
-        AlertDialog.Builder(this).setTitle("Sources").setItems((here + other).toTypedArray()) { _, which ->
+        val shownPages = pageSources
+        AlertDialog.Builder(this).setTitle("Sources").setItems((here + pages + other).toTypedArray()) { _, which ->
             effects(brain.on(Event.UserTookOver(now())))
             if (which < here.size) {
                 Graph.log(Area.PLAY, "Viewer picked source ${which + 1}")
                 play(which)
+            } else if (which < here.size + pages.size) {
+                Graph.log(Area.PLAY, "Viewer picked the page's own source ${which - here.size + 1}")
+                pageSources = emptyList()
+                switchTo(shownPages[which - here.size], null)
             } else {
-                val alt = alts[which - here.size]
-                altAt = maxOf(altAt, which - here.size + 1)
+                val alt = alts[which - here.size - pages.size]
+                altAt = maxOf(altAt, which - here.size - pages.size + 1)
                 switchTo(alt, null)
             }
         }.show()

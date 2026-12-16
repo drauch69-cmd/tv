@@ -103,7 +103,7 @@ object PhoneServer {
         }.toMap()
         val len = headers["content-length"]?.toIntOrNull() ?: 0
         val path = first[1].substringBefore('?')
-        if (len > (if (path == "/api/v1/import") MAX_IMPORT else MAX_BODY)) return null
+        if (len > (if (path == "/api/v1/import" || path == "/api/v1/restore") MAX_IMPORT else MAX_BODY)) return null
         val body = ByteArray(len)
         var got = 0
         while (got < len) {
@@ -180,6 +180,18 @@ object PhoneServer {
             r.method == "POST" && api == "import" -> {
                 val msg = importSports(r.bytes)
                 json(out, listsJson().put("message", msg))
+            }
+            r.method == "GET" && api == "backup" -> send(out, 200, "application/json",
+                com.streamlink.core.store.NextBackup.make(Graph.settings.export(), Graph.facts.export(), System.currentTimeMillis()))
+            r.method == "POST" && api == "restore" -> {
+                val p = com.streamlink.core.store.NextBackup.read(r.body, Graph.settings.export())
+                val ok = p != null && Graph.settings.import(p.settings)
+                if (ok) {
+                    p!!.facts?.let { Graph.facts.import(it) }
+                    Graph.log(Area.PHONE, "Settings restored from a backup")
+                    Lists.poke()
+                }
+                json(out, listsJson().put("message", if (ok) "Restored: lists, choices and learned facts." else "That file isn't a StreamLink Next backup."))
             }
             r.method == "POST" && api == "update" -> {
                 if (UpdateState.phase == UpdateState.Phase.READY) Updater.install(ctx) else Updater.check(ctx, manual = true)

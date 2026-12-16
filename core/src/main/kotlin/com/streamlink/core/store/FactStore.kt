@@ -93,13 +93,32 @@ class FactStore(private val slot: TextSlot, kinds: List<FactKind>, private val c
 
     fun label(kind: String): String = kinds[kind]?.label ?: kind
 
-    private fun save() {
+    /** The whole store as text, for the settings backup. */
+    @Synchronized fun export(): String { ensureLoaded(); return doc().toString() }
+
+    /** Replaces everything with a backup's [text]. False (nothing changed) when it is not a fact document of this version. */
+    @Synchronized fun import(text: String): Boolean {
+        val o = try { JSONObject(text) } catch (_: Exception) { return false }
+        if (o.optInt("version") != VERSION || o.optJSONArray("facts") == null) return false
+        slot.write(text)
+        facts.clear()
+        loaded = false
+        ensureLoaded()
+        save()
+        return true
+    }
+
+    private fun doc(): JSONObject {
         val a = JSONArray()
         for (f in facts.values) a.put(
             JSONObject().put("kind", f.kind).put("key", f.key).put("value", f.value)
                 .put("savedAt", f.savedAt).put("expiresAt", f.expiresAt),
         )
-        try { slot.write(JSONObject().put("version", VERSION).put("facts", a).toString()) } catch (_: Exception) { }
+        return JSONObject().put("version", VERSION).put("facts", a)
+    }
+
+    private fun save() {
+        try { slot.write(doc().toString()) } catch (_: Exception) { }
     }
 
     companion object {

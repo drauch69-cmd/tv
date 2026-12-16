@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.streamlink.core.PageRules
+import com.streamlink.core.PageSources
 import com.streamlink.core.Source
 import com.streamlink.core.StreamCandidate
 import com.streamlink.core.StreamCheck.Answer
@@ -39,7 +40,12 @@ import java.util.Locale
  * set and the reason. Ported in spirit from Sports' StreamSniffer; its later tricks (source-button presses, repeating
  * requests, learned taps, prewarm) come back one at a time in Phase 2/3, each when a TV report shows the need.
  */
-class Finder(private val holder: ViewGroup, private val onDone: (StreamSet) -> Unit) {
+class Finder(
+    private val holder: ViewGroup,
+    /** Extra pages of the same site the page offers (its own numbered sources), read just after [onDone]: label to address. */
+    private val onPageSources: ((List<Pair<String, String>>) -> Unit)? = null,
+    private val onDone: (StreamSet) -> Unit,
+) {
     private val main = Handler(Looper.getMainLooper())
     private var web: WebView? = null
     private var pageUrl = ""
@@ -52,6 +58,8 @@ class Finder(private val holder: ViewGroup, private val onDone: (StreamSet) -> U
     private val answers = ArrayList<Answer>()
     private var checking = 0
     private var siblingWait: Runnable? = null
+    private val late = Handler(Looper.getMainLooper())
+    private var lateWeb: WebView? = null
 
     private fun secs() = String.format(Locale.US, "%.1f s", (SystemClock.elapsedRealtime() - t0) / 1000.0)
 
@@ -92,6 +100,7 @@ class Finder(private val holder: ViewGroup, private val onDone: (StreamSet) -> U
     fun cancel() {
         done = true
         cleanup()
+        dropLate()
     }
 
     private fun asset(name: String) = holder.context.assets.open(name).bufferedReader().use { it.readText() }
@@ -206,8 +215,54 @@ class Finder(private val holder: ViewGroup, private val onDone: (StreamSet) -> U
             offline = passed.isEmpty() && answers.isNotEmpty() && answers.all { it == Answer.GONE || it == Answer.REFUSED },
         )
         Graph.log(Area.FIND, if (passed.isEmpty()) "No stream: $why" else "Found ${passed.size} stream(s) after ${secs()} ($why)")
+        val keep = if (onPageSources != null && loaded) web else null
+        if (keep != null) web = null // the late read below owns it now
         cleanup()
+        // Started first, so a cancel() from inside onDone (a switch to another page) also ends it.
+        if (keep != null) readPageSources(keep, set)
         onDone(set)
+    }
+
+    /**
+     * After the hand-over: runs page-sources.js on the still-loaded page (at most [PAGE_SOURCES_MAX_MS]), then destroys it.
+     * The page's own sound is muted first so it never plays over the player. Any failure just means none.
+     */
+    private fun readPageSources(w: WebView, set: StreamSet) {
+        lateWeb = w
+        val script = try { asset("page-sources.js") } catch (_: Exception) { null }
+        var ended = false
+        fun end(found: List<PageSources.Found>) {
+            if (ended || lateWeb !== w) return
+            ended = true
+            val extra = PageSources.pick(pageUrl, found, set.sources.map { it.url })
+            Graph.log(Area.FIND, "Page sources: ${extra.size} numbered address(es) on this page")
+            dropLate()
+            if (extra.isNotEmpty()) onPageSources?.invoke(extra)
+        }
+        if (script == null) return end(emptyList())
+        late.postDelayed({ end(emptyList()) }, PAGE_SOURCES_MAX_MS)
+        fun read(left: Int) {
+            if (ended || lateWeb !== w) return
+            try {
+                w.evaluateJavascript("($script)('read')") { raw ->
+                    val f = PageSources.parse(raw)
+                    if (f != null) end(f) else if (left > 0) late.postDelayed({ read(left - 1) }, PAGE_SOURCES_READ_MS)
+                }
+            } catch (_: Exception) { end(emptyList()) }
+        }
+        try {
+            w.evaluateJavascript(MUTE, null)
+            w.evaluateJavascript("($script)('start')") { raw ->
+                val now = PageSources.parse(raw)
+                if (now != null) end(now) else late.postDelayed({ read(PAGE_SOURCES_MAX_MS.toInt() / PAGE_SOURCES_READ_MS.toInt()) }, PAGE_SOURCES_READ_MS)
+            }
+        } catch (_: Exception) { end(emptyList()) }
+    }
+
+    private fun dropLate() {
+        late.removeCallbacksAndMessages(null)
+        lateWeb?.let { w -> try { w.stopLoading(); holder.removeView(w); w.destroy() } catch (_: Exception) {} }
+        lateWeb = null
     }
 
     private fun cleanup() {
@@ -221,6 +276,9 @@ class Finder(private val holder: ViewGroup, private val onDone: (StreamSet) -> U
     companion object {
         const val TIMEOUT_MS = 25_000L
         const val SIBLING_WAIT_MS = 1_200L
+        const val PAGE_SOURCES_MAX_MS = 3_000L
+        const val PAGE_SOURCES_READ_MS = 250L
+        private const val MUTE = "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.muted=true;});}catch(e){}})()"
         const val MAX_CANDIDATES = 12
         const val MAX_TAPS = 4
         val TAP_AT_MS = listOf(2_500L, 6_000L, 10_000L, 15_000L)
