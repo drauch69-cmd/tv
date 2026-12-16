@@ -145,7 +145,7 @@ object Scores {
 
     private fun restore() {
         val now = System.currentTimeMillis()
-        fun load(name: String, maxAge: Long, into: (Long, Map<String, List<Game>>) -> Unit) = try {
+        fun load(name: String, maxAge: Long, into: (Long, Map<String, List<Game>>) -> Unit) { try {
             val f = file(name)
             if (f.isFile) {
                 val o = JSONObject(f.readText())
@@ -157,7 +157,7 @@ object Scores {
                     into(at, out)
                 }
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {} }
         load("today", MAX_AGE_MS) { at, g -> today = g; todayAt = at }
         load("coming", COMING_MS) { at, g -> coming = g; comingAt = at }
         rebuild()
