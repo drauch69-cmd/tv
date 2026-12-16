@@ -249,6 +249,26 @@ object PhoneServer {
                 if (SportPhotos.remove(body(r).optString("league"))) json(out, JSONObject().put("ok", true))
                 else json(out, JSONObject().put("error", "No photo"), 404)
             }
+            r.method == "GET" && api == "cityphotos" -> send(out, 200, "application/json", CityPhotos.json())
+            r.method == "GET" && api == "cityphoto" -> {
+                val bytes = CityPhotos.bytes(param(r.query, "key"))
+                if (bytes == null) send(out, 404, "text/plain", "No photo")
+                else sendBytes(out, 200, "image/jpeg", bytes)
+            }
+            r.method == "POST" && api == "cityphoto/next" -> {
+                // The search or download can take a while: wait for it (at most 20 s), then answer.
+                val latch = java.util.concurrent.CountDownLatch(1)
+                val ok = java.util.concurrent.atomic.AtomicBoolean(false)
+                CityPhotos.next(body(r).optString("key")) { ok.set(it); latch.countDown() }
+                json(out, JSONObject().put("ok", latch.await(20, java.util.concurrent.TimeUnit.SECONDS) && ok.get()))
+            }
+            r.method == "POST" && api == "cityphoto/focus" -> {
+                val b = body(r)
+                val x = SportPhotoRules.focus(b.optString("x"))
+                val y = SportPhotoRules.focus(b.optString("y"))
+                if (x != null && y != null && CityPhotos.setFocus(b.optString("key"), x, y)) json(out, JSONObject().put("ok", true))
+                else json(out, JSONObject().put("error", "No city photo for that place"), 400)
+            }
             else -> send(out, 404, "text/plain", "Not found")
         }
     }

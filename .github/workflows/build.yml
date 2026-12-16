@@ -90,6 +90,7 @@ jobs:
         continue-on-error: ${{ env.STREAMLINK_CHANNEL != 'lab' }}
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
         run: |
           set -o pipefail
           NEXT_CHANNEL=next

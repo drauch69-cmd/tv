@@ -21,6 +21,9 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "2.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
         buildConfigField("String", "CHANNEL", "\"${if (isLab) "lab" else "next"}\"")
+        // Unsplash Access Key for city photos on the featured card (Actions secret UNSPLASH_ACCESS_KEY). Empty turns them off.
+        val unsplash = (System.getenv("UNSPLASH_ACCESS_KEY") ?: "").filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+        buildConfigField("String", "UNSPLASH_KEY", "\"$unsplash\"")
     }
 
     signingConfigs {

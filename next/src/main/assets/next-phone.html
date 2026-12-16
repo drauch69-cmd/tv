@@ -73,6 +73,15 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
     <div id="photoMsg" class="msg"></div>
   </div>
 
+  <div id="cityWrap" style="display:none">
+    <h2>City photos</h2>
+    <div class="card">
+      <div class="msg">The featured game shows a photo of the city it's played in (from Unsplash), ahead of the sport photos. Tap a photo to set the spot that stays in view, or try the next one. The fade belongs to the sport.</div>
+      <div id="cityItems"></div>
+      <div id="cityMsg" class="msg"></div>
+    </div>
+  </div>
+
   <h2>Backups</h2>
   <div class="card">
     <div class="msg">Save a backup of this app (lists, choices, learned facts) to your phone.</div>
@@ -174,6 +183,7 @@ async function refresh() {
     loadTeams();
     refreshLists();
     loadPhotos();
+    loadCities();
     $('build').textContent = 'Build ' + j.build + (j.update ? ' · ' + j.update : '');
     $('upd').textContent = j.updateReady ? 'Install update on TV' : 'Check for updates';
   } catch (e) {}
@@ -412,6 +422,118 @@ async function loadPhotos() {
     Object.keys(photoUrls).forEach(k => { if (!keep.includes(k)) { URL.revokeObjectURL(photoUrls[k]); delete photoUrls[k]; } });
     $('photos').innerHTML = '';
     (j.photos || []).forEach(p => $('photos').appendChild(photoRow(p)));
+  } catch (e) {}
+}
+// City photos (one per city the featured game was played in). Fetched as blobs through the PIN-checked API, like the sport photos.
+let cityUrls = {};
+async function cityUrl(p) {
+  const k = p.key + ':' + p.id;
+  if (!cityUrls[k]) {
+    const r = await api('cityphoto?key=' + encodeURIComponent(p.key));
+    if (!r.ok) return '';
+    cityUrls[k] = URL.createObjectURL(await r.blob());
+  }
+  return cityUrls[k];
+}
+async function saveCity(path, body) {
+  $('cityMsg').textContent = 'Saving…';
+  try {
+    const j = await post(path, body);
+    $('cityMsg').innerHTML = j.error ? '<span class="warn">' + esc(j.error) + '</span>' : '<span class="ok">Saved</span>';
+  } catch (e) { $('cityMsg').innerHTML = '<span class="warn">Not saved.</span>'; }
+}
+function cityRow(p) {
+  const d = document.createElement('div'); d.className = 'photo-row';
+  const hd = document.createElement('div');
+  const name = document.createElement('b'); name.textContent = p.label + ' · ' + p.sport;
+  hd.appendChild(name); d.appendChild(hd);
+  const row = document.createElement('div'); row.className = 'row';
+  const nx = document.createElement('button'); nx.textContent = 'Next photo';
+  nx.disabled = !(p.count > 1);
+  nx.onclick = async () => {
+    nx.disabled = true; $('cityMsg').textContent = 'Getting the next photo…';
+    let ok = false;
+    try { ok = !!(await post('cityphoto/next', {key: p.key})).ok; } catch (e) {}
+    $('cityMsg').innerHTML = ok ? '<span class="ok">Saved</span>' : '<span class="warn">Couldn\'t get another photo</span>';
+    if (ok) loadCities(); else nx.disabled = false;
+  };
+  row.appendChild(nx); d.appendChild(row);
+  d.appendChild(cityEditor(p));
+  const cr = document.createElement('div'); cr.className = 'msg'; cr.textContent = p.credit; d.appendChild(cr);
+  return d;
+}
+// The tap-to-focus picture and the card preview for one city. The fade sliders change the sport's fade.
+function cityEditor(p) {
+  const wrap = document.createElement('div');
+  let x = p.x, y = p.y, fw = p.fw, fd = p.fd;
+  const box = document.createElement('div'); box.className = 'pic';
+  const img = document.createElement('img'); img.alt = p.label + ' photo';
+  const fr = document.createElement('div'); fr.className = 'frame';
+  const dot = document.createElement('div'); dot.className = 'dot';
+  box.append(img, fr, dot);
+  const note = document.createElement('div'); note.className = 'msg'; note.textContent = 'How it looks on the TV:';
+  const pv = document.createElement('div'); pv.className = 'prev';
+  const pim = document.createElement('img'); pim.alt = '';
+  const fade = document.createElement('div'); fade.className = 'fade';
+  const mock = document.createElement('div'); mock.className = 'mock';
+  mock.innerHTML = '<div><span class="live">LIVE</span><span class="sp"></span></div>' +
+    '<div class="tm"><span>Home team</span><span>24</span></div><div class="tm"><span>Away team</span><span>7</span></div>';
+  mock.querySelector('.sp').textContent = p.sport;
+  pv.append(pim, fade, mock);
+  const sw = sliderRow('Fade width', (fw - 0.1) / 0.9), sd = sliderRow('Fade darkness', fd);
+
+  // Places the focus dot and the dashed frame (what the TV keeps), and redraws the preview.
+  function layout() {
+    dot.style.left = (x * 100) + '%'; dot.style.top = (y * 100) + '%';
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    if (iw && ih) {
+      let cw, ch;
+      if (iw / ih > photoAspect) { ch = 1; cw = (ih * photoAspect) / iw; } else { cw = 1; ch = (iw / photoAspect) / ih; }
+      const fx = Math.min(Math.max(x - cw / 2, 0), 1 - cw), fy = Math.min(Math.max(y - ch / 2, 0), 1 - ch);
+      fr.style.left = (fx * 100) + '%'; fr.style.top = (fy * 100) + '%';
+      fr.style.width = (cw * 100) + '%'; fr.style.height = (ch * 100) + '%';
+    }
+    pv.style.aspectRatio = photoAspect + ' / 1';
+    fade.style.background = fadeCss(fw, fd);
+    const W = pv.clientWidth, H = W / photoAspect;
+    mock.style.fontSize = (H * 26 / 260).toFixed(1) + 'px';
+    if (W && iw && ih) {
+      const s = Math.max(W / iw, H / ih), sw2 = iw * s, sh = ih * s;
+      const left = Math.min(Math.max(W / 2 - x * sw2, W - sw2), 0), top = Math.min(Math.max(H / 2 - y * sh, H - sh), 0);
+      pim.style.width = sw2 + 'px'; pim.style.height = sh + 'px'; pim.style.left = left + 'px'; pim.style.top = top + 'px';
+    }
+  }
+  img.onload = layout;
+  cityUrl(p).then(u => { if (u) { img.src = u; pim.src = u; } }).catch(() => {});
+
+  box.onclick = e => {
+    const r = img.getBoundingClientRect();
+    x = clamp01((e.clientX - r.left) / r.width); y = clamp01((e.clientY - r.top) / r.height);
+    layout();
+    saveCity('cityphoto/focus', {key: p.key, x: Number(x.toFixed(3)), y: Number(y.toFixed(3))});
+  };
+  sw.input.oninput = sd.input.oninput = () => { fw = 0.1 + 0.9 * (sw.input.value / 100); fd = sd.input.value / 100; layout(); };
+  sw.input.onchange = sd.input.onchange = () => saveCity('photo/fade', {league: p.league, w: Number(fw.toFixed(3)), d: Number(fd.toFixed(3))});
+
+  wrap.append(box, note, pv, sw.row, sd.row);
+  return wrap;
+}
+async function loadCities() {
+  try {
+    const j = await (await api('cityphotos')).json();
+    if (j.aspect > 1.5 && j.aspect < 8) photoAspect = j.aspect;
+    const list = j.cities || [];
+    // Forget picture links for cities that were replaced or dropped.
+    const keep = list.map(p => p.key + ':' + p.id);
+    Object.keys(cityUrls).forEach(k => { if (!keep.includes(k)) { URL.revokeObjectURL(cityUrls[k]); delete cityUrls[k]; } });
+    $('cityItems').innerHTML = '';
+    if (!j.enabled) {
+      $('cityWrap').style.display = 'block';
+      $('cityItems').innerHTML = '<div class="msg">City photos are off in this build.</div>';
+      return;
+    }
+    $('cityWrap').style.display = list.length ? 'block' : 'none';
+    list.forEach(p => $('cityItems').appendChild(cityRow(p)));
   } catch (e) {}
 }
 const SWITCH_TEXT = {demo: 'Demo games: made-up live games to try the home screen (until the app restarts)', head_start: 'Head start: find a game\'s stream while its card is focused', debug_inspect: 'Remote inspection of the hidden browser (for debugging; after a restart)'};
