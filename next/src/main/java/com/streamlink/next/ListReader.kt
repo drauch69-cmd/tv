@@ -186,10 +186,12 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
     private fun judgeQuick(full: List<com.streamlink.core.ListItem>) {
         val q = quickItems ?: return
         quickItems = null
+        val games = Scores.games()
         val host = UrlText.host(url)
         when {
             full.isEmpty() && q.isEmpty() -> saveVerdict(false)
-            QuickLogic.matches(full, q) -> { saveVerdict(true); Graph.log(Area.LIST, "The quick way finds the same events on $host; next reads use it") }
+            // A game ESPN knows only needs its link: its time and Live mark come from ESPN, not the site.
+            QuickLogic.matches(full, q) { com.streamlink.core.ScoreMatch.find(it.title, it.startMillis, games) != null } -> { saveVerdict(true); Graph.log(Area.LIST, "The quick way finds the same events on $host; next reads use it") }
             else -> { saveVerdict(false); Graph.log(Area.LIST, "The quick way misses events on $host (${q.size} vs ${full.size}); the browser stays") }
         }
     }

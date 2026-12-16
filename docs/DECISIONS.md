@@ -15,12 +15,12 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   screen, Recent row (4), home loading screen; player: Audio & quality panel, the page's own numbered sources (read
   after the hand-over, page muted, max 3 s), ready backups (up to 3 other sources re-checked every 45 s while playing;
   rescue switches to one at once), back to the working source when a picked one fails before its picture, connection
-  pill only when yellow/red; lists: quick reads (per-site verdict is a learned fact, not ESPN-aware yet), a 1-minute
+  pill only when yellow/red; lists: quick reads (per-site verdict is a learned fact; ESPN-aware test), a 1-minute
   timer with back-off (3 bad reads: 30 min, then 2 h) and skip-when-nothing-on, offline marks (15 min, list screen);
   phone: Save as list beside Play on TV, full settings backup/restore (JSON; keeps the TV's own PIN), per-build checks
   (assets/next-checks.json; answers at the top of the report). "Go back to the last good build" is dropped: Android
   refuses an older build over a newer one without uninstalling. Still open in Phase 2: options sheet on the TV,
-  learned list shapes, replaying click-only rows, ESPN-aware quick-read test.
+  learned list shapes, replaying click-only rows.
 - **Rebuild Phase 2, slice 3: sources and import** (2026-12-16, on lab): the player gets a game's other streams (other
   lists) as "other site" sources: in the Sources panel, for the rescue's "another site" step, and when a page has
   nothing playable. Head start on focused game cards (3 min; phone switch). Phone page imports the lists from a Sports

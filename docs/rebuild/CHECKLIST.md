@@ -27,7 +27,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
 | List reader in a hidden browser (`list-extract.js`, learned shapes, structure only) | ✅ | 2 | Your lists show games, times and Live marks | ◻ part (no learned shapes) |
-| Quick reads (download only, browser as fallback; per-site verdict) | ✅ | 2 | "quick way" lines, reads under 2 s | ◻ (not ESPN-aware yet) |
+| Quick reads (download only, browser as fallback; per-site verdict) | ✅ | 2 | "quick way" lines, reads under 2 s | ◻ |
 | Data-file recipes (reedstreams, ntv, streamfree) | ◻ | 2 | "data file" lines with events | ◻ |
 | "Show more" pressing (`list-expand.js`) | ◻ | 2 | "pressed N 'show more'" on a long page | ◻ |
 | One reader for the app, one queue; pauses during video | ◻ | 2 | No stutter while playing; lists fresh after | ◻ |
