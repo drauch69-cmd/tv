@@ -18,7 +18,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Requests only from local addresses (`HostCheck`) | ◻ | 1 | Page still works from the phone | ◻ |
 | Pairing PIN for the phone page (new) | — | 1 | First visit asks for the PIN shown on the TV | ◻ |
 | Paste a link → play | ✅ | 1 | Link plays | ◻ |
-| Save a page as a list (add) | ✅ | 2 | New list shows its games | |
+| Save a page as a list (add) | ✅ | 2 | New list shows its games | ◻ |
 | One box that tells a single link from a list page, asks "Play now / Save as list" (new) | — | 2 | Both choices work | |
 | Phone remote: pause, go live, stop, open site's player | ✅ | 1 | Each button acts on the TV | ◻ part (no site's player button) |
 
@@ -26,17 +26,17 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| List reader in a hidden browser (`list-extract.js`, learned shapes, structure only) | ✅ | 2 | Your lists show games, times and Live marks | |
+| List reader in a hidden browser (`list-extract.js`, learned shapes, structure only) | ✅ | 2 | Your lists show games, times and Live marks | ◻ part (no learned shapes) |
 | Quick reads (download only, browser as fallback; per-site verdict) | ✅ | 2 | "quick way" lines, reads under 2 s | |
-| Data-file recipes (reedstreams, ntv, streamfree) | ◻ | 2 | "data file" lines with events | |
-| "Show more" pressing (`list-expand.js`) | ◻ | 2 | "pressed N 'show more'" on a long page | |
-| One reader for the app, one queue; pauses during video | ◻ | 2 | No stutter while playing; lists fresh after | |
+| Data-file recipes (reedstreams, ntv, streamfree) | ◻ | 2 | "data file" lines with events | ◻ |
+| "Show more" pressing (`list-expand.js`) | ◻ | 2 | "pressed N 'show more'" on a long page | ◻ |
+| One reader for the app, one queue; pauses during video | ◻ | 2 | No stutter while playing; lists fresh after | ◻ |
 | Back-off for failing lists; skip lists with nothing on | ◻ | 2 | "holding" / "skipped" lines | |
 | Several sports per list (tags) | ◻ | 2 | Games land under each tagged league | |
 | Ranks by site; site groups on the phone | ◻ | 2 | Best-ranked site's stream is first | |
-| Rename a list; edit a list's address | ◻ | 2 | Name / games update on the TV | |
-| Remove a list | ✅ | 2 | List gone everywhere | |
-| Site times with no zone read via recipe `zone` | ◻ | 2 | Kickoff times right on Buffstreams-type sites | |
+| Rename a list; edit a list's address | ◻ | 2 | Name / games update on the TV | ◻ part (rename on phone; address by API only) |
+| Remove a list | ✅ | 2 | List gone everywhere | ◻ |
+| Site times with no zone read via recipe `zone` | ◻ | 2 | Kickoff times right on Buffstreams-type sites | ◻ |
 | Site moves: **suggest only** on the phone (was automatic) | ✂ (✖ moved wrong twice) | 3 | Suggestion shows; nothing moves until accepted | |
 | "Not working" mark for a site (Remove / Keep) | ◻ | 3 | Shows after days of failures | |
 | Offline marks (dead event for 15 min) | ◻ | 2 | "Offline" badge, sorted last | |

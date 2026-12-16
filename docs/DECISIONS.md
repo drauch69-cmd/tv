@@ -10,6 +10,11 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
+- **Rebuild Phase 2, slice 1: lists** (2026-12-16, on lab): add / rename / remove / read lists on the phone page; a
+  Your lists row on the TV home; a list screen with Live now / Starting soon / Later; pressing an event plays it. One
+  reading queue (paused while finding or playing), data-file recipes, "show more", frame follow, scroll retry; recipes
+  from GitHub checked before use. Not yet: quick reads, learned shapes, click-only rows (they open the list page),
+  scores, Browse, featured card, settings import. Not tested anywhere yet. CI now warns when Next fails to build.
 - **Lab release is now StreamLink Next** (2026-12-16, user's go: "go on 3"). `lab-latest` ships the Next app under the
   Lab app's id, so the Lab app on the TV offers it as an update (the old Lab app is replaced). Tested on the user's
   computer (Android TV emulator, build 330): a sent link found in 11.7 s, picture 2.5 s later, a popup blocked,
