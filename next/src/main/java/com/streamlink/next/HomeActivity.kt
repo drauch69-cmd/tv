@@ -5,9 +5,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -57,8 +59,10 @@ class HomeActivity : Activity() {
         val ctx = this
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            val p = Ui.dp(ctx, 48)
+            val p = Ui.dp(ctx, SIDE)
             setPadding(p, Ui.dp(ctx, 28), p, p)
+            clipToPadding = false
+            clipChildren = false
         }
         // Top bar
         val title = Ui.text(ctx, "StreamLink", Ui.Type.DISPLAY)
@@ -74,7 +78,7 @@ class HomeActivity : Activity() {
 
         send = buildSend()
         root.addView(send, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 20) })
-        body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         root.addView(body)
 
         holder = FrameLayout(ctx)
@@ -199,7 +203,7 @@ class HomeActivity : Activity() {
                 warmOnFocus(t, Watch.bestUrl(gf))
                 row.addView(t, tileSize())
             }
-            body.addView(scroll)
+            addRow(scroll)
         }
 
         // Leagues: only sports some list is tagged with
@@ -212,11 +216,17 @@ class HomeActivity : Activity() {
             leagues.forEach { f ->
                 val t = Ui.tile(ctx) { startActivity(Intent(ctx, BrowseActivity::class.java).putExtra(BrowseActivity.EXTRA_LEAGUE, f.league)) }
                 t.tag = "league:" + f.league
-                t.addView(Ui.text(ctx, Sports.label(f.league), Ui.Type.TITLE))
-                t.addView(Ui.text(ctx, SportsText.sportTileLine(m.taggedCounts[f.league] ?: 0, f), Ui.Type.META, Ui.TEXT2).apply { maxLines = 2 })
+                val liveNow = f.games.count { it.game.state == "in" }
+                t.minimumHeight = Ui.dp(ctx, 104)
+                t.addView(Ui.text(ctx, Sports.label(f.league), Ui.Type.TITLE).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                t.addView(Ui.text(ctx, SportsText.sportTileLine(m.taggedCounts[f.league] ?: 0, f), Ui.Type.META, Ui.TEXT2).apply {
+                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(ctx, 4), 0, 0)
+                })
+                t.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
+                if (liveNow > 0) t.addView(Ui.badge(ctx, "$liveNow live", live = true), LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 10) })
                 row.addView(t, LinearLayout.LayoutParams(Ui.dp(ctx, 260), -1).apply { marginEnd = Ui.dp(ctx, 16) })
             }
-            body.addView(scroll)
+            addRow(scroll)
         }
 
         // 24/7 channels (always-on events of any list)
@@ -224,9 +234,12 @@ class HomeActivity : Activity() {
             if (leagues.isEmpty()) section("LEAGUES")
             val t = Ui.tile(ctx) { startActivity(Intent(ctx, BrowseActivity::class.java).putExtra(BrowseActivity.EXTRA_LEAGUE, BrowseActivity.CHANNELS)) }
             t.tag = "league:247"
+            t.minimumHeight = Ui.dp(ctx, 104)
             t.addView(Ui.text(ctx, "24/7", Ui.Type.TITLE))
-            t.addView(Ui.text(ctx, SportsText.alwaysOnLine(m.alwaysOnCount), Ui.Type.META, Ui.TEXT2).apply { maxLines = 2 })
-            val row = leagueRow ?: GameTile.row(ctx).also { body.addView(it.first) }.second
+            t.addView(Ui.text(ctx, SportsText.alwaysOnLine(m.alwaysOnCount), Ui.Type.META, Ui.TEXT2).apply {
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(ctx, 4), 0, 0)
+            })
+            val row = leagueRow ?: GameTile.row(ctx).also { addRow(it.first) }.second
             row.addView(t, LinearLayout.LayoutParams(Ui.dp(ctx, 260), -1).apply { marginEnd = Ui.dp(ctx, 16) })
         }
 
@@ -242,11 +255,18 @@ class HomeActivity : Activity() {
             }
             val t = Ui.tile(ctx) { startActivity(Intent(ctx, ListActivity::class.java).putExtra(ListActivity.EXTRA_ID, l.id)) }
             t.tag = "list:" + l.id
-            t.addView(Ui.text(ctx, l.name, Ui.Type.BODY).apply { maxLines = 1 })
-            t.addView(Ui.text(ctx, note, Ui.Type.META, if (c != null && c.live > 0) Ui.LIVE else Ui.TEXT2).apply { maxLines = 1 })
+            t.minimumHeight = Ui.dp(ctx, 88)
+            t.addView(Ui.text(ctx, l.name, Ui.Type.BODY).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+            t.addView(Ui.text(ctx, Uri.parse(l.url).host?.removePrefix("www.") ?: "", Ui.Type.META, Ui.TEXT3).apply {
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(ctx, 4), 0, 0)
+            })
+            t.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
+            t.addView(Ui.text(ctx, note, Ui.Type.META, if (c != null && c.live > 0) Ui.LIVE_TEXT else Ui.TEXT2).apply {
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(ctx, 8), 0, 0)
+            })
             row.addView(t, LinearLayout.LayoutParams(Ui.dp(ctx, 240), -2).apply { marginEnd = Ui.dp(ctx, 16) })
         }
-        body.addView(scroll)
+        addRow(scroll)
 
         // Recent plays
         val recent = Recent.all()
@@ -256,11 +276,20 @@ class HomeActivity : Activity() {
             recent.forEach { p ->
                 val t = Ui.tile(ctx) { Watch.page(ctx, p.url, "Picked a recent play", title = p.title) }
                 t.tag = "recent:" + p.url
-                t.addView(Ui.text(ctx, p.title, Ui.Type.BODY).apply { maxLines = 1 })
-                t.addView(Ui.text(ctx, com.streamlink.core.ListText.ago(p.at, System.currentTimeMillis()), Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 })
+                t.minimumHeight = Ui.dp(ctx, 88)
+                t.addView(Ui.text(ctx, p.title.trim().trimEnd('-', '–', '|', '·').trim(), Ui.Type.BODY).apply {
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                })
+                t.addView(Ui.text(ctx, Uri.parse(p.url).host?.removePrefix("www.") ?: "", Ui.Type.META, Ui.TEXT3).apply {
+                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(ctx, 4), 0, 0)
+                })
+                t.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
+                t.addView(Ui.text(ctx, "▶  Play again · " + com.streamlink.core.ListText.ago(p.at, System.currentTimeMillis()), Ui.Type.META, Ui.TEXT2).apply {
+                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(ctx, 8), 0, 0)
+                })
                 rr.addView(t, LinearLayout.LayoutParams(Ui.dp(ctx, 240), -2).apply { marginEnd = Ui.dp(ctx, 16) })
             }
-            body.addView(rs)
+            addRow(rs)
         }
 
         val target = keep?.let { findTag(body, it) } ?: if (send.visibility != View.VISIBLE && currentFocus == null) firstFocusable(body) else null
@@ -292,10 +321,10 @@ class HomeActivity : Activity() {
         }
         val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         if (g.state == "in") top.addView(Ui.badge(ctx, "LIVE", live = true))
-        top.addView(Ui.text(ctx, Sports.label(g.league) + if (g.broadcast.isBlank()) "" else "  ·  ${g.broadcast.trim()}", Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 },
+        top.addView(Ui.text(ctx, Sports.label(g.league) + if (g.broadcast.isBlank()) "" else "  ·  ${g.broadcast.trim()}", Ui.Type.META, Ui.TEXT_DIM).apply { maxLines = 1; Ui.onPhoto(this) },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 10) })
         val clock = (if (FeaturedPick.heating(pick.rating)) "${FeaturedPick.FLAME} " else "") + (ScoreText.status(g) ?: "")
-        top.addView(Ui.text(ctx, clock, Ui.Type.LABEL, if (g.state == "in") Ui.LIVE_TEXT else Ui.TEXT2).apply { maxLines = 1 },
+        top.addView(Ui.text(ctx, clock, Ui.Type.LABEL, if (g.state == "in") Ui.LIVE_TEXT else Ui.TEXT2).apply { maxLines = 1; Ui.onPhoto(this) },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 14) })
         col.addView(top)
         val away = g.away.score.toIntOrNull() ?: 0
@@ -309,9 +338,9 @@ class HomeActivity : Activity() {
             Logos.show(img, t.logo, px)
             val c = if (leading) Ui.TEXT else Ui.TEXT_DIM
             addView(Ui.text(ctx, (t.rank?.let { "#$it " } ?: "") + t.shortName.ifBlank { t.displayName }, Ui.Type.TITLE, c).apply {
-                textSize = 26f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                textSize = 26f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; Ui.onPhoto(this)
             }, LinearLayout.LayoutParams(Ui.dp(ctx, 340), -2).apply { marginStart = Ui.dp(ctx, 14) })
-            if (g.state != "pre") addView(Ui.text(ctx, ScoreText.points(t), Ui.Type.DISPLAY, c).apply { textSize = 30f },
+            if (g.state != "pre") addView(Ui.text(ctx, ScoreText.points(t), Ui.Type.DISPLAY, c).apply { Ui.onPhoto(this) },
                 LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 26) })
         }
         col.addView(teamLine(g.away, away >= home), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 12) })
@@ -326,7 +355,7 @@ class HomeActivity : Activity() {
         warmOnFocus(watch, Watch.bestUrl(gf))
         bottom.addView(watch)
         val best = gf.streams.firstOrNull()
-        bottom.addView(Ui.text(ctx, (best?.let { "from ${it.listName} · " } ?: "") + SportsText.streamsText(gf.streams.size), Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 },
+        bottom.addView(Ui.text(ctx, (best?.let { "from ${it.listName} · " } ?: "") + SportsText.streamsText(gf.streams.size), Ui.Type.META, Ui.TEXT_DIM).apply { maxLines = 1; Ui.onPhoto(this) },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 18) })
         col.addView(bottom)
         card.addView(col, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -381,7 +410,7 @@ class HomeActivity : Activity() {
         body.addView(Ui.text(this, label, Ui.Type.SECTION, Ui.TEXT2).apply { setPadding(0, Ui.dp(this@HomeActivity, 28), 0, Ui.dp(this@HomeActivity, 8)) })
     }
 
-    private fun tileSize() = LinearLayout.LayoutParams(Ui.dp(this, 240), Ui.dp(this, 160)).apply { marginEnd = Ui.dp(this@HomeActivity, 16) }
+    private fun tileSize() = LinearLayout.LayoutParams(Ui.dp(this, 240), Ui.dp(this, 148)).apply { marginEnd = Ui.dp(this@HomeActivity, 16) }
     private fun gap() = LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(this@HomeActivity, 16) }
 
     private fun findTag(v: View, tag: String): View? {
@@ -477,10 +506,25 @@ class HomeActivity : Activity() {
         }
         updateLine.text = text
         updateLine.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+        // Good news ("latest version", "Checking…") is grey and goes away after 5 s; anything to act on stays, in amber.
+        val calm = UpdateState.phase == UpdateState.Phase.NONE && (text.startsWith("You have the latest") || text.startsWith("Checking"))
+        updateLine.setTextColor(if (calm) Ui.TEXT2 else Ui.WARN)
+        main.removeCallbacks(hideUpdateLine)
+        if (calm && text.startsWith("You have the latest")) main.postDelayed(hideUpdateLine, 5_000)
         updateButton.text = "Install update"
         // The bar shows the update button only when one is ready; checking lives in Options.
         updateButton.visibility = if (UpdateState.phase == UpdateState.Phase.READY) View.VISIBLE else View.GONE
     }
 
-    companion object { const val FEAT_H = 260 }
+    private val hideUpdateLine = Runnable { if (UpdateState.phase == UpdateState.Phase.NONE) { UpdateState.message = ""; updateLine.visibility = View.GONE } }
+
+    /** A row of cards: runs to the screen's right edge (the next card peeks in at the edge, not mid-screen), and the
+     * last card still ends at the normal margin when scrolled to the end. */
+    private fun addRow(scroll: View) {
+        val m = Ui.dp(this, SIDE)
+        ((scroll as android.view.ViewGroup).getChildAt(0)).let { it.setPaddingRelative(0, it.paddingTop, m, it.paddingBottom) }
+        body.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = -m })
+    }
+
+    companion object { const val FEAT_H = 224; const val SIDE = 48 }
 }

@@ -198,6 +198,9 @@ object Ui {
         }
     }
 
+    /** Text laid over a photo (the featured card): a soft dark shadow keeps it readable on bright parts. */
+    fun onPhoto(v: TextView) { v.setShadowLayer(10f, 0f, 1f, 0xD9000000.toInt()) }
+
     /** A small upper-case badge ("LIVE" on red, else neutral). */
     fun badge(ctx: Context, label: String, live: Boolean): TextView = text(ctx, label.uppercase(), Type.SECTION, Color.WHITE).apply {
         letterSpacing = 0.06f
