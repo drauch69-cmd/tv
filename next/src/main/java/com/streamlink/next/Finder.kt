@@ -25,6 +25,7 @@ import com.streamlink.core.StreamCandidate
 import com.streamlink.core.StreamCheck.Answer
 import com.streamlink.core.StreamSet
 import com.streamlink.core.StreamUrls
+import com.streamlink.core.Timing
 import com.streamlink.core.UrlText
 import com.streamlink.core.log.Area
 import org.json.JSONArray
@@ -67,6 +68,11 @@ class Finder(
 
     private fun secs() = String.format(Locale.US, "%.1f s", (SystemClock.elapsedRealtime() - t0) / 1000.0)
 
+    /** True for the foreground search of a play: its marks go to the "Timing:" line and its page to the sample. Quiet searches (head start, renew) leave it off. */
+    var timed = false
+
+    private fun mark(name: String) { if (timed) Timing.mark(name) }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun find(url: String) {
         // A list row with no link of its own: load the list page, then click the row (assets/click-row.js).
@@ -77,9 +83,11 @@ class Finder(
         Graph.mode = Mode.Finding
         Graph.log(Area.FIND, "Opening ${UrlText.host(url)} in the hidden browser")
         tryRemembered(url)
+        val tb = SystemClock.elapsedRealtime()
         val w = WebView(holder.context)
         web = w
         holder.addView(w, FrameLayout.LayoutParams(1280, 720))
+        Timing.browserCreated(SystemClock.elapsedRealtime() - tb, timed)
         w.alpha = 0.01f
         with(w.settings) {
             javaScriptEnabled = true
@@ -119,6 +127,7 @@ class Finder(
             if (loaded || done) return
             loaded = true
             Graph.log(Area.FIND, "Page loaded after ${secs()}")
+            mark(Timing.LOADED)
             try { onLoaded?.invoke() } catch (_: Exception) {}
             if (clickRef != null) return run { main.postDelayed({ clickRow() }, CLICK_SETTLE_MS) }
             for (d in TAP_AT_MS) main.postDelayed({ tap() }, d)
@@ -186,6 +195,7 @@ class Finder(
 
     private fun tapAt(x: Float, y: Float) {
         val w = web ?: return
+        mark(Timing.TAPPED)
         val t = SystemClock.uptimeMillis()
         w.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
         w.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0))
@@ -196,6 +206,7 @@ class Finder(
         val w = web ?: return
         if (done || taps >= MAX_TAPS) return
         taps++
+        mark(Timing.TAPPED)
         val x = w.width / 2f
         val y = w.height / 2f
         val t = SystemClock.uptimeMillis()
@@ -212,6 +223,8 @@ class Finder(
         main.post {
             if (done) return@post
             Graph.log(Area.FIND, (if (c.possible) "A possible playlist" else "Stream seen") + " after ${secs()}: ${UrlText.short(c.url)}")
+            mark(Timing.SEEN)
+            mark(Timing.CHECKING)
             checking++
             Net.executor.execute {
                 val r = Checker.check(c)
@@ -227,6 +240,7 @@ class Finder(
         if (r.secureBroken) secureBroken++
         val src = r.source ?: return maybeFinishEmpty()
         passed += src
+        mark(Timing.CHECKED)
         if (r.master) return finish("a checked adaptive stream; not waiting for more")
         if (siblingWait == null) {
             siblingWait = Runnable { finish("checked") }.also { main.postDelayed(it, SIBLING_WAIT_MS) }
@@ -271,6 +285,10 @@ class Finder(
             offline = passed.isEmpty() && answers.isNotEmpty() && answers.all { it == Answer.GONE || it == Answer.REFUSED },
         )
         Graph.log(Area.FIND, if (passed.isEmpty()) "No stream: $why" else "Found ${passed.size} stream(s) after ${secs()} ($why)")
+        // The page's picture and HTML are not kept (they need the browser alive a moment longer); its address and result are.
+        if (timed) try {
+            SampleRecorder.streamPage(pageUrl, "", null, if (passed.isEmpty()) "no stream: $why" else "found ${passed.size} stream(s) ($why)")
+        } catch (_: Throwable) {}
         val keep = if (onPageSources != null && loaded) web else null
         if (keep != null) web = null // the late read below owns it now
         cleanup()

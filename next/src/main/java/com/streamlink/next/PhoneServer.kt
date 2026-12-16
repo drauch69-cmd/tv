@@ -154,6 +154,11 @@ object PhoneServer {
             r.method == "GET" && api == "report" -> {
                 send(out, 200, "text/plain; charset=utf-8", Redact.addresses(Graph.report()))
             }
+            r.method == "GET" && api == "sample" -> {
+                val zip = try { SampleRecorder.zip(Graph.report(), BuildConfig.VERSION_NAME) } catch (_: Exception) { null }
+                if (zip == null) send(out, 404, "text/plain; charset=utf-8", "Nothing recorded yet")
+                else sendBytes(out, 200, "application/zip", zip, "Content-Disposition: attachment; filename=\"${SampleRecorder.fileName()}\"\r\n")
+            }
             r.method == "POST" && api == "forget" -> {
                 val kind = body(r).optString("kind").ifEmpty { null }
                 Graph.facts.forget(kind, null)
@@ -340,9 +345,10 @@ object PhoneServer {
 
     private fun send(out: OutputStream, code: Int, type: String, text: String) = sendBytes(out, code, type, text.toByteArray(Charsets.UTF_8))
 
-    private fun sendBytes(out: OutputStream, code: Int, type: String, bytes: ByteArray) {
+    /** [extra]: more header lines, each ending in CRLF (e.g. a Content-Disposition). */
+    private fun sendBytes(out: OutputStream, code: Int, type: String, bytes: ByteArray, extra: String = "") {
         val status = when (code) { 200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"; 409 -> "Conflict"; else -> "Error" }
-        val head = "HTTP/1.1 $code $status\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\n" +
+        val head = "HTTP/1.1 $code $status\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\n" + extra +
             "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
         out.write(head.toByteArray(Charsets.US_ASCII))
         out.write(bytes)

@@ -34,6 +34,7 @@ import androidx.media3.ui.PlayerView
 import com.streamlink.core.Source
 import com.streamlink.core.StreamSet
 import com.streamlink.core.StreamUrls
+import com.streamlink.core.Timing
 import com.streamlink.core.log.Area
 import com.streamlink.core.rescue.ErrorGroup
 import com.streamlink.core.rescue.Facts as RescueFacts
@@ -259,12 +260,15 @@ class PlayerActivity : Activity() {
         alts = altsOf(i)
         altAt = 0
         Graph.log.startPlay()
+        SampleRecorder.reset()
+        Timing.start()
         Graph.log(Area.PLAY, "Opening ${Uri.parse(url).host ?: "a page"}")
         brain.on(Event.Start(now()))
         if (alts.isNotEmpty()) Graph.log(Area.PLAY, "${alts.size} other site(s) have this game")
         val warm = HeadStart.take(url)
         if (warm != null) {
             Graph.log(Area.FIND, "Head start: ${warm.sources.size} stream(s) already found and checked")
+            Timing.path = Timing.PATH_HEAD_START
             found(warm, null)
         } else find()
     }
@@ -294,7 +298,7 @@ class PlayerActivity : Activity() {
         finder?.cancel()
         val page = pageUrl
         showCover(0)
-        finder = Finder(holder, onPageSources = { extra -> pageSourcesFound(page, extra) }, onLoaded = { showCover(1) }) { set -> found(set, onEmpty) }.also { it.find(pageUrl) }
+        finder = Finder(holder, onPageSources = { extra -> pageSourcesFound(page, extra) }, onLoaded = { showCover(1) }) { set -> found(set, onEmpty) }.also { it.timed = true; it.find(pageUrl) }
     }
 
     private fun found(set: StreamSet, onEmpty: (() -> Unit)?) {
@@ -424,6 +428,7 @@ class PlayerActivity : Activity() {
         p.playWhenReady = true
         p.prepare()
         player = p
+        Timing.mark(Timing.PLAYER)
         main.removeCallbacks(stallCheck)
         main.postDelayed(stallCheck, FIRST_PICTURE_MS)
     }
@@ -510,6 +515,8 @@ class PlayerActivity : Activity() {
                 pictureSeen = true
                 backTo = null
                 Graph.log(Area.PLAY, "Picture after " + secs(SystemClock.elapsedRealtime() - t0))
+                Timing.mark(Timing.PICTURE)
+                Timing.emit()
                 main.removeCallbacks(keeper)
                 main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.FIRST_AFTER_MS)
                 sources.getOrNull(index)?.let { Graph.facts.put(Facts.LAST_ADDRESS, pageUrl, Finder.sourceJson(it)) }

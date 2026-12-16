@@ -102,7 +102,7 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
 
   <h2>What happened?</h2>
   <div class="card">
-    <div class="row"><button onclick="copyReport()">Copy for Claude</button></div>
+    <div class="row"><button onclick="copyReport()">Copy for Claude</button><button onclick="saveSample()">Save sample</button></div>
     <div id="reportMsg" class="msg">Addresses are replaced with &lt;address N&gt;.</div>
   </div>
 
@@ -166,6 +166,21 @@ async function copyReport() {
     const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
     document.execCommand('copy'); t.remove(); $('reportMsg').innerHTML = '<span class="ok">Copied.</span>';
   }
+}
+async function saveSample() {
+  $('reportMsg').textContent = 'Preparing the sample…';
+  try {
+    const r = await api('sample');
+    if (r.status === 404) { $('reportMsg').innerHTML = '<span class="warn">Nothing recorded yet.</span>'; return; }
+    if (!r.ok) throw new Error('status');
+    const m = /filename="?([^";]+)"?/.exec(r.headers.get('Content-Disposition') || '');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = m ? m[1] : 'streamlink-sample.zip';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    $('reportMsg').innerHTML = '<span class="ok">Sample saved. It holds the stream addresses and tokens: share it only with people you trust.</span>';
+  } catch (e) { if (e.message !== 'pin') $('reportMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function drawFacts(list) {

@@ -15,11 +15,19 @@ import java.io.ByteArrayOutputStream
  * - playlists: typos browsers tolerate ("#EXT-X-MEDIA-SEQUENCE=12") are corrected;
  * - video pieces disguised behind a fake header (an image, padding): the real video is found and served from there.
  * Anything else (keys, byte ranges, real video) passes through untouched.
+ * It also feeds [SampleRecorder] (playlists as received; the first video pieces as received and as given to the player).
+ * Sample recording never affects playback: every tap is wrapped in [sample].
  */
 @UnstableApi
 class FixingDataSource(private val up: DataSource) : DataSource {
     private var head: ByteArray? = null
     private var at = 0
+    private var tap: SampleRecorder.ChunkTap? = null
+
+    /** Sample recording must never affect playback: any failure in it is swallowed. */
+    private inline fun sample(block: () -> Unit) {
+        try { block() } catch (_: Throwable) {}
+    }
 
     class Factory(private val up: DataSource.Factory) : DataSource.Factory {
         override fun createDataSource(): DataSource = FixingDataSource(up.createDataSource())
@@ -30,11 +38,13 @@ class FixingDataSource(private val up: DataSource) : DataSource {
     override fun open(dataSpec: DataSpec): Long {
         head = null
         at = 0
+        tap = null
         val length = up.open(dataSpec)
         val path = (dataSpec.uri.path ?: "").lowercase()
         val type = up.responseHeaders.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value?.firstOrNull()?.lowercase() ?: ""
         if (path.endsWith(".m3u8") || path.endsWith(".m3u") || type.contains("mpegurl")) {
             val all = readUpTo(MAX_PLAYLIST)
+            sample { SampleRecorder.playlist(dataSpec.uri.toString(), all, all.size, all.size >= MAX_PLAYLIST, type.ifEmpty { "?" }) }
             val fixed = MediaBytes.fixPlaylist(all)
             if (fixed.tags.isNotEmpty()) {
                 Graph.log.addOnce("fix:" + fixed.tags.joinToString(), Area.PLAY, "Fixed playlist typos: " + fixed.tags.joinToString())
@@ -45,15 +55,27 @@ class FixingDataSource(private val up: DataSource) : DataSource {
         if (dataSpec.position != 0L || path.endsWith(".key")) return length
         val b = readUpTo(PEEK)
         val n = b.size
+        // Claims one of the first two video piece slots (the same as Sports); the bytes read so far are the first of it.
+        val t = try { SampleRecorder.beginChunk(dataSpec.uri.toString()) } catch (_: Throwable) { null }
+        tap = t
+        sample {
+            t?.contentType = type.ifEmpty { "?" }
+            t?.received(b, 0, n)
+        }
         if (n >= 8 && !MediaBytes.looksLikeMedia(b, n, 0)) {
             val start = MediaBytes.findMedia(b, n, 0)
             if (start != null && start > 0) {
                 Graph.log.addOnce("unwrap", Area.PLAY, "Video pieces come with a disguise; skipping $start bytes to the real video")
                 head = b.copyOfRange(start, n)
+                sample { t?.decision = "unwrapped: $start junk bytes removed from the start" }
                 return C.LENGTH_UNSET.toLong()
             }
         }
         head = b
+        sample {
+            t?.decision = if (n >= 8 && MediaBytes.looksLikeMedia(b, n, 0)) "passed through unchanged (already normal video)"
+            else "passed through unchanged (format not recognised)"
+        }
         return C.LENGTH_UNSET.toLong()
     }
 
@@ -75,14 +97,21 @@ class FixingDataSource(private val up: DataSource) : DataSource {
             val n = minOf(length, h.size - at)
             System.arraycopy(h, at, buffer, offset, n)
             at += n
+            tap?.let { t -> sample { t.delivered(n) } }
             return n
         }
-        return up.read(buffer, offset, length)
+        val r = up.read(buffer, offset, length)
+        tap?.let { t ->
+            sample {
+                if (r > 0) { t.received(buffer, offset, r); t.delivered(r) } else if (r == C.RESULT_END_OF_INPUT) t.complete = true
+            }
+        }
+        return r
     }
 
     override fun getUri(): Uri? = up.uri
     override fun getResponseHeaders(): Map<String, List<String>> = up.responseHeaders
-    override fun close() { head = null; up.close() }
+    override fun close() { head = null; tap = null; up.close() }
 
     companion object {
         private const val MAX_PLAYLIST = 2 * 1024 * 1024

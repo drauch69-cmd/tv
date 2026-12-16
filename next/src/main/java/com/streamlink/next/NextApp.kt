@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.webkit.WebView
 import com.streamlink.core.CrashText
+import com.streamlink.core.Timing
 import com.streamlink.core.log.Area
 import com.streamlink.core.log.EventLog
 import com.streamlink.core.log.ReportText
@@ -117,6 +118,7 @@ class NextApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Graph.init(this)
+        Timing.sink = { Graph.log(Area.TIMING, it) }
         Crashes.install(this)
         Net.init(this)
         // Remote inspection of the hidden browser is off unless switched on in Diagnostics (review, 2026-12-16).
