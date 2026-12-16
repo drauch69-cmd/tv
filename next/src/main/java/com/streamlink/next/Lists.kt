@@ -61,6 +61,15 @@ object Lists {
         return l
     }
 
+    /** Adds lists from a Sports backup; returns (added, already saved). Each new one is read. */
+    fun importAll(incoming: List<SavedList>): Pair<Int, Int> {
+        val before = all().map { it.id }.toSet()
+        val m = com.streamlink.core.SportsImport.merge(all(), incoming) { UUID.randomUUID().toString().take(8) }
+        save(m.lists)
+        m.lists.filter { it.id !in before }.forEach { read(it.id) }
+        return m.added to m.skipped
+    }
+
     fun remove(id: String) {
         save(all().filterNot { it.id == id })
         loadCache()

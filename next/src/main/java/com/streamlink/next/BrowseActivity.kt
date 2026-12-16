@@ -66,6 +66,7 @@ class BrowseActivity : Activity() {
         Lists.offChange(changed)
         Scores.offChange(changed)
         Lists.detach(holder)
+        HeadStart.stop()
         main.removeCallbacksAndMessages(null)
     }
 
@@ -111,6 +112,7 @@ class BrowseActivity : Activity() {
                     if (gf.streams.isEmpty()) android.widget.Toast.makeText(ctx, "None of your lists has this game yet", android.widget.Toast.LENGTH_SHORT).show()
                     else Watch.game(ctx, gf, "Picked a game in ${Sports.label(league)}")
                 }
+                if (gf.streams.isNotEmpty() && gf.game.state != "post") t.setOnFocusChangeListener { _, has -> if (has) HeadStart.focused(holder, Watch.bestUrl(gf)) }
                 col.addView(t, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(ctx, 8) })
             }
         }

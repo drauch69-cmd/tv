@@ -28,6 +28,9 @@ import kotlin.concurrent.thread
 object PhoneServer {
     const val PORTS_FIRST = 8080
     private const val MAX_BODY = 64 * 1024
+    private const val MAX_IMPORT = 60 * 1024 * 1024
+    /** Switches the phone page may set, with their defaults. */
+    private val SWITCHES = mapOf("head_start" to true, "debug_inspect" to false)
     private val pool = Executors.newFixedThreadPool(3)
     @Volatile var port = 0
         private set
@@ -61,7 +64,9 @@ object PhoneServer {
 
     fun address(): String? = Net.localIp()?.let { ip -> if (port == 0) null else "http://$ip:$port" }
 
-    private class Req(val method: String, val path: String, val headers: Map<String, String>, val body: String)
+    private class Req(val method: String, val path: String, val headers: Map<String, String>, val bytes: ByteArray) {
+        val body: String get() = String(bytes, Charsets.UTF_8)
+    }
 
     private fun serve(ctx: Context, s: Socket) {
         s.use { sock ->
@@ -97,7 +102,8 @@ object PhoneServer {
             if (i <= 0) null else l.substring(0, i).trim().lowercase() to l.substring(i + 1).trim()
         }.toMap()
         val len = headers["content-length"]?.toIntOrNull() ?: 0
-        if (len > MAX_BODY) return null
+        val path = first[1].substringBefore('?')
+        if (len > (if (path == "/api/v1/import") MAX_IMPORT else MAX_BODY)) return null
         val body = ByteArray(len)
         var got = 0
         while (got < len) {
@@ -105,7 +111,7 @@ object PhoneServer {
             if (n < 0) break
             got += n
         }
-        return Req(first[0], first[1].substringBefore('?'), headers, String(body, 0, got, Charsets.UTF_8))
+        return Req(first[0], path, headers, if (got == len) body else body.copyOf(got))
     }
 
     private fun route(ctx: Context, r: Req, out: OutputStream) {
@@ -160,6 +166,18 @@ object PhoneServer {
                 json(out, listsJson())
             }
             r.method == "POST" && api == "lists/read" -> { Lists.read(body(r).optString("id"), force = true); json(out, listsJson()) }
+            r.method == "POST" && api == "setting" -> {
+                val b = body(r)
+                val key = b.optString("key")
+                if (key !in SWITCHES) return json(out, JSONObject().put("error", "unknown setting"), 400)
+                Graph.settings.set(key, b.optBoolean("on"))
+                Graph.log(Area.PHONE, "Phone set $key " + if (b.optBoolean("on")) "on" else "off")
+                json(out, state())
+            }
+            r.method == "POST" && api == "import" -> {
+                val msg = importSports(r.bytes)
+                json(out, listsJson().put("message", msg))
+            }
             r.method == "POST" && api == "update" -> {
                 if (UpdateState.phase == UpdateState.Phase.READY) Updater.install(ctx) else Updater.check(ctx, manual = true)
                 json(out, JSONObject().put("ok", true))
@@ -183,6 +201,21 @@ object PhoneServer {
         return JSONObject().put("lists", a)
     }
 
+    /** A StreamLink Sports settings backup (zip): its saved lists are added (addresses already saved are skipped). */
+    private fun importSports(zip: ByteArray): String {
+        val xml = try {
+            java.util.zip.ZipInputStream(zip.inputStream()).use { z ->
+                generateSequence { z.nextEntry }.firstOrNull { it.name == com.streamlink.core.SportsImport.PREFS_ENTRY }
+                    ?.let { z.readBytes().takeIf { b -> b.size < 4 * 1024 * 1024 }?.toString(Charsets.UTF_8) }
+            }
+        } catch (_: Exception) { null } ?: return "That isn't a StreamLink Sports backup."
+        val incoming = com.streamlink.core.SportsImport.lists(xml)
+        if (incoming.isEmpty()) return "The backup has no saved lists."
+        val n = Lists.importAll(incoming)
+        Graph.log(Area.PHONE, "Imported ${n.first} list(s) from a Sports backup (${n.second} already here)")
+        return "Added ${n.first} list(s)" + if (n.second > 0) "; ${n.second} were already here." else "."
+    }
+
     private fun sportsOf(b: JSONObject): Set<String> =
         com.streamlink.core.Sports.cleanSet(b.optJSONArray("sports")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList())
 
@@ -200,6 +233,7 @@ object PhoneServer {
             .put("update", UpdateState.message)
             .put("updateReady", UpdateState.phase == UpdateState.Phase.READY)
             .put("facts", facts)
+            .put("switches", JSONObject().apply { SWITCHES.forEach { (k, d) -> put(k, Graph.settings.bool(k, d)) } })
     }
 
     private fun json(out: OutputStream, o: JSONObject, code: Int = 200) = send(out, code, "application/json", o.toString())

@@ -68,6 +68,11 @@ class PlayerActivity : Activity() {
     private var t0 = 0L
     private var pictureSeen = false
     private var offline = false
+    /** Other sites' pages for the same game (from your other lists), best first; [altAt] = the next one to try. */
+    private var alts: List<Alt> = emptyList()
+    private var altAt = 0
+
+    data class Alt(val url: String, val label: String)
 
     private val stallCheck = Runnable { onStall() }
     private val hideBar = Runnable { bar.visibility = View.GONE }
@@ -155,10 +160,33 @@ class PlayerActivity : Activity() {
         sources = emptyList()
         index = 0
         offline = false
+        alts = altsOf(i)
+        altAt = 0
         Graph.log.startPlay()
         Graph.log(Area.PLAY, "Opening ${Uri.parse(url).host ?: "a page"}")
         brain.on(Event.Start(now()))
-        find()
+        if (alts.isNotEmpty()) Graph.log(Area.PLAY, "${alts.size} other site(s) have this game")
+        val warm = HeadStart.take(url)
+        if (warm != null) {
+            Graph.log(Area.FIND, "Head start: ${warm.sources.size} stream(s) already found and checked")
+            found(warm, null)
+        } else find()
+    }
+
+    private fun altsOf(i: Intent): List<Alt> {
+        val urls = i.getStringArrayExtra(EXTRA_ALT_URLS) ?: return emptyList()
+        val labels = i.getStringArrayExtra(EXTRA_ALT_LABELS) ?: emptyArray()
+        return urls.mapIndexed { k, u -> Alt(u, labels.getOrNull(k) ?: "Other site") }
+    }
+
+    /** Moves to another site's page for the same game (the viewer's pick, or the rescue's "another site"). */
+    private fun switchTo(alt: Alt, onEmpty: (() -> Unit)?) {
+        Graph.log(Area.PLAY, "Switching to another site: ${alt.label}")
+        releasePlayer()
+        pageUrl = alt.url
+        sources = emptyList()
+        index = 0
+        find(onEmpty)
     }
 
     private fun find(onEmpty: (() -> Unit)? = null) {
@@ -175,6 +203,12 @@ class PlayerActivity : Activity() {
         offline = set.offline
         if (set.sources.isEmpty()) {
             if (onEmpty != null) return onEmpty()
+            val alt = alts.getOrNull(altAt)
+            if (alt != null && !pictureSeen) {
+                altAt++
+                Graph.log(Area.PLAY, "Nothing playable on this page; trying another site")
+                return switchTo(alt, null)
+            }
             status.visibility = View.GONE
             return showNoStream()
         }
@@ -286,6 +320,7 @@ class PlayerActivity : Activity() {
         http = http,
         usingStandardNetworking = standard,
         hasNextSource = index + 1 < sources.size,
+        hasOtherSite = altAt < alts.size,
         reloadsLeft = true,
     )
 
@@ -320,6 +355,11 @@ class PlayerActivity : Activity() {
                 find(onEmpty = { effects(brain.on(Event.StepEmpty(now(), "the page has no stream now"), facts())) })
             }
             RescueStep.CHROME_ENGINE -> { standard = false; play(index) }
+            RescueStep.OTHER_SITE -> {
+                val alt = alts.getOrNull(altAt++)
+                if (alt == null) main.post { effects(brain.on(Event.StepEmpty(now(), "no other site"), facts())) }
+                else switchTo(alt) { effects(brain.on(Event.StepEmpty(now(), "the other site has no stream now"), facts())) }
+            }
             else -> main.post { effects(brain.on(Event.StepEmpty(now(), "not in this version yet"), facts())) }
         }
     }
@@ -335,7 +375,7 @@ class PlayerActivity : Activity() {
             Ui.Type.BODY, Ui.TEXT2).apply { setPadding(0, Ui.dp(this@PlayerActivity, 8), 0, Ui.dp(this@PlayerActivity, 8)) })
         val tryAgain = Ui.button(this, "Try again", primary = true) { brain.on(Event.Start(now())); find() }
         val buttons = mutableListOf<View>(tryAgain)
-        if (sources.isNotEmpty()) buttons += Ui.button(this, "Pick a source") { pickSource() }
+        if (sources.isNotEmpty() || alts.isNotEmpty()) buttons += Ui.button(this, "Pick a source") { pickSource() }
         buttons += Ui.button(this, "Use the site's player") {
             startActivity(Intent(this, SitePlayerActivity::class.java).putExtra(SitePlayerActivity.EXTRA_URL, pageUrl))
             finish()
@@ -345,13 +385,21 @@ class PlayerActivity : Activity() {
         tryAgain.requestFocus()
     }
 
+    /** Sources: the streams found on this page, then the same game on your other lists' sites. */
     private fun pickSource() {
-        if (sources.isEmpty()) return
-        val names = sources.mapIndexed { i, s -> (if (i == index) "▶ " else "") + s.label.ifBlank { "Source ${i + 1}" } }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Sources").setItems(names) { _, which ->
-            Graph.log(Area.PLAY, "Viewer picked source ${which + 1}")
+        if (sources.isEmpty() && alts.isEmpty()) return
+        val here = sources.mapIndexed { i, s -> (if (i == index) "▶ " else "") + s.label.ifBlank { "Source ${i + 1}" } + "  · this site" }
+        val other = alts.map { a -> (if (a.url == pageUrl) "▶ " else "") + a.label + "  · other site" }
+        AlertDialog.Builder(this).setTitle("Sources").setItems((here + other).toTypedArray()) { _, which ->
             effects(brain.on(Event.UserTookOver(now())))
-            play(which)
+            if (which < here.size) {
+                Graph.log(Area.PLAY, "Viewer picked source ${which + 1}")
+                play(which)
+            } else {
+                val alt = alts[which - here.size]
+                altAt = maxOf(altAt, which - here.size + 1)
+                switchTo(alt, null)
+            }
         }.show()
     }
 
@@ -409,6 +457,8 @@ class PlayerActivity : Activity() {
 
     companion object {
         const val EXTRA_URL = "url"
+        const val EXTRA_ALT_URLS = "alt_urls"
+        const val EXTRA_ALT_LABELS = "alt_labels"
         const val FIRST_PICTURE_MS = 30_000L
         const val STALL_MS = 20_000L
     }

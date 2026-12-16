@@ -105,6 +105,7 @@ class HomeActivity : Activity() {
         Lists.offChange(changed)
         Scores.offChange(changed)
         Lists.detach(holder)
+        HeadStart.stop()
         main.removeCallbacksAndMessages(null)
     }
 
@@ -178,7 +179,11 @@ class HomeActivity : Activity() {
             section("LIVE GAMES")
             val (scroll, row) = GameTile.row(ctx)
             m.redZone?.let { rz -> row.addView(redZone(rz), tileSize()) }
-            live.forEach { gf -> row.addView(GameTile.build(ctx, gf, wide = false) { Watch.game(ctx, gf, "Picked a live game") }, tileSize()) }
+            live.forEach { gf ->
+                val t = GameTile.build(ctx, gf, wide = false) { Watch.game(ctx, gf, "Picked a live game") }
+                warmOnFocus(t, Watch.bestUrl(gf))
+                row.addView(t, tileSize())
+            }
             body.addView(scroll)
         }
 
@@ -225,6 +230,7 @@ class HomeActivity : Activity() {
         val g = gf.game
         val card = Ui.tile(ctx, vertical = true) { Watch.game(ctx, gf, "Picked the featured game") }
         card.tag = "featured"
+        warmOnFocus(card, Watch.bestUrl(gf))
         val p = Ui.dp(ctx, 28)
         card.setPadding(p, Ui.dp(ctx, 24), p, Ui.dp(ctx, 24))
         val why = pick.rating.why.take(2).joinToString(" · ")
@@ -257,10 +263,16 @@ class HomeActivity : Activity() {
         val ctx = this
         val t = Ui.tile(ctx) { Watch.page(ctx, rz.item.url, "Picked RedZone from ${rz.list.name}") }
         t.tag = "redzone"
+        warmOnFocus(t, Watch.open(rz.item.url))
         t.addView(Ui.text(ctx, "NFL", Ui.Type.LABEL, Ui.TEXT2))
         t.addView(Ui.text(ctx, "RedZone", Ui.Type.TITLE).apply { setPadding(0, Ui.dp(ctx, 12), 0, Ui.dp(ctx, 12)) })
         t.addView(Ui.text(ctx, "LIVE  ·  ${rz.list.name}", Ui.Type.META, if (rz.status == ListStatus.LIVE) Ui.LIVE else Ui.TEXT2))
         return t
+    }
+
+    /** Head start: a card that keeps the focus for a moment has its stream found in the background. */
+    private fun warmOnFocus(v: View, url: String?) {
+        v.setOnFocusChangeListener { _, has -> if (has) HeadStart.focused(holder, url) }
     }
 
     private fun section(label: String) {

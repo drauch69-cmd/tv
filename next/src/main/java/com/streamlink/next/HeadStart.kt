@@ -1,0 +1,65 @@
+package com.streamlink.next
+
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.ViewGroup
+import com.streamlink.core.StreamSet
+import com.streamlink.core.UrlText
+import com.streamlink.core.log.Area
+
+/**
+ * Head start (StreamLink Next): while a game's card has the focus for a moment, its stream is found and checked in
+ * the background, so pressing OK plays at once. One at a time; a found set is used within [KEEP_MS]. Switch off on the
+ * phone page (Diagnostics) with the setting "head_start" = false.
+ */
+object HeadStart {
+    private val main = Handler(Looper.getMainLooper())
+    private var finder: Finder? = null
+    private var running: String? = null
+    private var ready: Triple<String, StreamSet, Long>? = null
+    private var pending: Runnable? = null
+
+    const val FOCUS_MS = 1_500L
+    const val KEEP_MS = 3 * 60_000L
+
+    fun enabled() = Graph.settings.bool("head_start", true)
+
+    /** A card with this page got the focus: start after [FOCUS_MS] unless the focus moves on. */
+    fun focused(holder: ViewGroup, url: String?) {
+        pending?.let { main.removeCallbacks(it) }
+        pending = null
+        if (url == null || !enabled()) return
+        if (running == url || (ready?.first == url && SystemClock.elapsedRealtime() - ready!!.third < KEEP_MS)) return
+        pending = Runnable { start(holder, url) }.also { main.postDelayed(it, FOCUS_MS) }
+    }
+
+    private fun start(holder: ViewGroup, url: String) {
+        if (Graph.mode != Mode.Idle) return
+        finder?.cancel()
+        running = url
+        Graph.log(Area.FIND, "Head start: looking for ${UrlText.host(url)}'s stream while its card has the focus")
+        finder = Finder(holder) { set ->
+            finder = null
+            running = null
+            if (set.sources.isNotEmpty()) ready = Triple(url, set, SystemClock.elapsedRealtime())
+        }.also { it.find(url) }
+    }
+
+    /** The screen is going away: stop looking (a finished set is kept). */
+    fun stop() {
+        pending?.let { main.removeCallbacks(it) }
+        pending = null
+        finder?.cancel()
+        finder = null
+        running = null
+    }
+
+    /** A found set for this page, once; null when there is none (or it is too old). */
+    fun take(url: String): StreamSet? {
+        stop()
+        val r = ready ?: return null
+        ready = null
+        return if (r.first == url && SystemClock.elapsedRealtime() - r.third < KEEP_MS) r.second else null
+    }
+}

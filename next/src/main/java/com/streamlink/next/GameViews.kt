@@ -19,17 +19,26 @@ import java.time.ZoneId
 /** Shared pieces for drawing games and starting a watch (home, Browse). */
 object Watch {
     /** Plays a page. Rows with no address of their own open their list page for now (replaying the click comes later). */
-    fun page(ctx: Context, url: String, why: String) {
-        val u = if (ClickRef.isClickUrl(url)) ClickRef.pagePart(url) else url
+    fun page(ctx: Context, url: String, why: String, alts: List<Pair<String, String>> = emptyList()) {
         Graph.log(Area.PLAY, why)
-        ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, u))
+        ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
+            .putExtra(PlayerActivity.EXTRA_URL, open(url))
+            .putExtra(PlayerActivity.EXTRA_ALT_URLS, alts.map { open(it.first) }.toTypedArray())
+            .putExtra(PlayerActivity.EXTRA_ALT_LABELS, alts.map { it.second }.toTypedArray()))
     }
 
-    /** Plays the best stream of a game (best-ranked list first). */
+    fun open(url: String) = if (ClickRef.isClickUrl(url)) ClickRef.pagePart(url) else url
+
+    /** Plays the best stream of a game (best-ranked list first); the game's other streams go along as other sites. */
     fun game(ctx: Context, gf: GameFolder, why: String) {
         val s = GamePick.best(gf.streams) ?: return
-        page(ctx, s.item.url, "$why: ${SportsText.matchup(gf.game)} from ${s.listName}")
+        val alts = gf.streams.filter { it !== s }.distinctBy { open(it.item.url) }.filter { open(it.item.url) != open(s.item.url) }
+            .map { it.item.url to it.listName }
+        page(ctx, s.item.url, "$why: ${SportsText.matchup(gf.game)} from ${s.listName}", alts)
     }
+
+    /** The page a game would play (for the head start). */
+    fun bestUrl(gf: GameFolder): String? = GamePick.best(gf.streams)?.item?.url?.let { open(it) }
 }
 
 object GameTile {

@@ -43,6 +43,14 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
     <div id="listMsg" class="msg"></div>
   </div>
 
+  <h2>Bring your lists from StreamLink Sports</h2>
+  <div class="card">
+    <div class="msg">On the Sports phone page, download a settings backup. Then choose that file here. Lists you already have stay as they are.</div>
+    <input id="backup" type="file" accept=".zip,application/zip" style="margin-top:8px">
+    <div class="row"><button onclick="importBackup()">Import lists</button></div>
+    <div id="importMsg" class="msg"></div>
+  </div>
+
   <h2>Remote</h2>
   <div class="card row">
     <button onclick="key('play_pause')">Play / Pause</button>
@@ -61,7 +69,7 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
   <div class="card" id="facts"></div>
 
   <h2>App</h2>
-  <div class="card"><div id="build" class="msg"></div><button id="upd" onclick="update()">Check for updates</button></div>
+  <div class="card"><div id="switches"></div><div id="build" class="msg"></div><button id="upd" onclick="update()">Check for updates</button></div>
 </div>
 
 <script>
@@ -116,6 +124,7 @@ async function refresh() {
   try {
     const j = await (await api('state')).json();
     drawFacts(j.facts);
+    drawSwitches(j.switches || {});
     refreshLists();
     $('build').textContent = 'Build ' + j.build + (j.update ? ' · ' + j.update : '');
     $('upd').textContent = j.updateReady ? 'Install update on TV' : 'Check for updates';
@@ -164,6 +173,22 @@ async function renameList(id, name) {
   drawLists(await post('lists/rename', {id, name: n}));
 }
 async function readList(id) { drawLists(await post('lists/read', {id})); }
+async function importBackup() {
+  const f = $('backup').files[0];
+  if (!f) { $('importMsg').textContent = 'Choose the backup file first.'; return; }
+  $('importMsg').textContent = 'Sending…';
+  try {
+    const j = await (await api('import', {method: 'POST', body: f, headers: {'Content-Type': 'application/zip'}})).json();
+    $('importMsg').innerHTML = '<span class="ok">' + esc(j.message || 'Done.') + '</span>';
+    if (j.lists) drawLists(j);
+  } catch (e) { $('importMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+}
+const SWITCH_TEXT = {head_start: 'Head start: find a game\'s stream while its card is focused', debug_inspect: 'Remote inspection of the hidden browser (for debugging; after a restart)'};
+function drawSwitches(s) {
+  $('switches').innerHTML = Object.keys(SWITCH_TEXT).map(k => '<div class="fact"><span>' + SWITCH_TEXT[k] + '</span>' +
+    '<button class="chip' + (s[k] ? ' on' : '') + '" onclick="setSwitch(\'' + k + '\', ' + !s[k] + ')">' + (s[k] ? 'On' : 'Off') + '</button></div>').join('');
+}
+async function setSwitch(key, on) { const j = await post('setting', {key, on}); drawSwitches(j.switches || {}); }
 async function update() { await api('update', {method: 'POST'}); setTimeout(refresh, 1500); }
 $('newSports').innerHTML = chips('', [], 'toggleNew');
 hello();
