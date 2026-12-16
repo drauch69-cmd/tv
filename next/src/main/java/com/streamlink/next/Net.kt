@@ -26,8 +26,30 @@ object Net {
         private set
     val executor: ExecutorService = Executors.newFixedThreadPool(4)
 
+    private var app: Context? = null
+    @Volatile var restartedAt = 0L
+        private set
+
+    /**
+     * A fresh Chrome network engine (a wedged one stops answering a server). Off the main thread. At most once a
+     * minute; the old engine is shut down a minute later, when nothing uses it any more. False when it couldn't.
+     */
+    fun restartEngine(): Boolean {
+        val ctx = app ?: return false
+        val now = System.currentTimeMillis()
+        if (now - restartedAt < 60_000L) return false
+        restartedAt = now
+        val fresh = try { CronetUtil.buildCronetEngine(ctx, null, true) } catch (_: Throwable) { null } ?: return false
+        val old = engine
+        engine = fresh
+        Graph.log(Area.NET, "Chrome's network engine restarted")
+        if (old != null) java.util.concurrent.Executors.newSingleThreadScheduledExecutor().schedule({ try { old.shutdown() } catch (_: Throwable) {} }, 60, java.util.concurrent.TimeUnit.SECONDS)
+        return true
+    }
+
     fun init(ctx: Context) {
         val app = ctx.applicationContext
+        this.app = app
         thread(isDaemon = true, name = "cronet-init") {
             engine = try { CronetUtil.buildCronetEngine(app, null, true) } catch (_: Throwable) { null }
             Graph.log(Area.NET, if (engine != null) "Network: Chrome's network engine ready" else "Network: Chrome's engine unavailable; using standard networking")

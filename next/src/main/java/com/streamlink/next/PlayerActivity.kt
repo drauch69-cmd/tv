@@ -78,6 +78,9 @@ class PlayerActivity : Activity() {
     private var secureFails = 0
     private var stallWait = STALL_MS
     private var renewing: Finder? = null
+    /** The playlist and the video pieces, watched apart (one per play), and which piece problems were already handled. */
+    private val loads = com.streamlink.core.rescue.LoadWatch()
+    private var loadHandled = HashSet<String>()
 
     /** The source that was playing when the viewer picked another one (until the picked one shows a picture). */
     private var backTo: Int? = null
@@ -305,6 +308,7 @@ class PlayerActivity : Activity() {
         if (sources.firstOrNull()?.let { Graph.facts.get(Facts.BAD_SOURCE, badKey(it.url)) } != null) Graph.log(Area.PLAY, "Every stream here stalled a lot recently; trying them anyway")
         backups.clear()
         keepGen++
+        standard = false // a new page starts on Chrome's engine again
         play(0)
     }
 
@@ -362,6 +366,8 @@ class PlayerActivity : Activity() {
         index = i
         releasePlayer()
         storm.reset()
+        loads.reset()
+        loadHandled.clear()
         pictureSeen = false
         t0 = SystemClock.elapsedRealtime()
         Graph.mode = Mode.Playing
@@ -373,6 +379,7 @@ class PlayerActivity : Activity() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(FixingDataSource.Factory(network(src.headers))))
             .build()
         p.addListener(Listen())
+        p.addAnalyticsListener(Loads())
         view.player = p
         val item = MediaItem.Builder().setUri(src.url).apply {
             val path = Uri.parse(src.url).path?.lowercase() ?: ""
@@ -401,6 +408,38 @@ class PlayerActivity : Activity() {
                 .setConnectTimeoutMs(8_000).setReadTimeoutMs(8_000)
                 .setAllowCrossProtocolRedirects(true)
                 .setDefaultRequestProperties(headers)
+        }
+    }
+
+    /** Feeds [loads] with each finished download, and acts at once on a gone playlist or pieces that keep failing. */
+    private inner class Loads : androidx.media3.exoplayer.analytics.AnalyticsListener {
+        private fun kind(m: androidx.media3.exoplayer.source.MediaLoadData) = when (m.dataType) {
+            C.DATA_TYPE_MANIFEST -> com.streamlink.core.rescue.LoadWatch.Kind.PLAYLIST
+            C.DATA_TYPE_MEDIA -> com.streamlink.core.rescue.LoadWatch.Kind.PIECE
+            else -> null
+        }
+
+        override fun onLoadCompleted(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, info: androidx.media3.exoplayer.source.LoadEventInfo, m: androidx.media3.exoplayer.source.MediaLoadData) {
+            val k = kind(m) ?: return
+            loads.note(k, info.uri.host ?: "", ok = true, http = null, now = now())
+        }
+
+        override fun onLoadError(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, info: androidx.media3.exoplayer.source.LoadEventInfo, m: androidx.media3.exoplayer.source.MediaLoadData, error: java.io.IOException, wasCanceled: Boolean) {
+            if (wasCanceled) return
+            val k = kind(m) ?: return
+            val http = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+            val host = info.uri.host ?: ""
+            loads.note(k, host, ok = false, http = http, now = now())
+            fun once(key: String, f: Failure, detail: String) {
+                if (!loadHandled.add(key)) return
+                main.removeCallbacks(stallCheck)
+                problem(f, detail, http)
+            }
+            when {
+                pictureSeen && loads.playlistGone() -> once("gone", Failure.GONE, "the stream's playlist is gone (server said ${http ?: 404} twice)")
+                loads.piecesRefused() -> once("refused", Failure.PIECES_REFUSED, "video pieces from $host refused (server said $http)")
+                pictureSeen && loads.failingPieceHost(3) != null -> once("pieces", Failure.PIECES_FAILING, "video pieces from $host keep failing while the playlist is fine")
+            }
         }
     }
 
@@ -484,6 +523,10 @@ class PlayerActivity : Activity() {
         signedAddress = StreamUrls.hasQuery(sources.getOrNull(index)?.url ?: ""),
         canRenew = pictureSeen && renewing == null,
         networkBlocked = secureFails >= 2,
+        playlistSilent = loads.playlistSilent() && !standard && !loadHandled.contains("restart"),
+        pieceOnlyProblem = loads.pieceOnlyProblem() && !loadHandled.contains("otherEngine"),
+        pieceHostDiffers = loads.pieceHostDiffers(),
+        pieceHostOnStandard = standard,
         hasOtherSite = altAt < alts.size,
         reloadsLeft = true,
     )
@@ -533,6 +576,24 @@ class PlayerActivity : Activity() {
             }
             RescueStep.CHROME_ENGINE -> { standard = false; play(index) }
             RescueStep.RENEW_LINK -> renewLink()
+            RescueStep.ENGINE_RESTART -> {
+                loadHandled.add("restart")
+                Graph.log(Area.PLAY, "The playlist gets no answer; restarting Chrome's network engine")
+                Net.executor.execute {
+                    val ok = Net.restartEngine()
+                    main.post {
+                        if (isFinishing) return@post
+                        if (ok) { play(index); loadHandled.add("restart") } else effects(brain.on(Event.StepEmpty(now(), "the engine was restarted a moment ago"), facts()))
+                    }
+                }
+            }
+            RescueStep.PIECE_FIX, RescueStep.PIECE_ENGINE -> {
+                standard = !standard
+                Graph.log(Area.PLAY, "Video pieces fail but the playlist is fine; retrying with " + (if (standard) "standard networking" else "Chrome's network engine"))
+                val keep = loadHandled.toSet()
+                play(index)
+                loadHandled.addAll(keep + "otherEngine")
+            }
             RescueStep.OTHER_SITE -> {
                 val alt = alts.getOrNull(altAt++)
                 if (alt == null) main.post { effects(brain.on(Event.StepEmpty(now(), "no other site"), facts())) }
