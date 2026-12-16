@@ -70,8 +70,12 @@ object Watch {
     fun open(url: String) = url
 
     /** Plays the best stream of a game (best-ranked list first); the game's other streams go along as other sites. */
+    /** Settings key of the game last played from a game card (for continue watching). */
+    const val LAST_GAME = "last_game"
+
     fun game(ctx: Context, gf: GameFolder, why: String) {
         val s = GamePick.best(gf.streams) ?: return
+        Graph.settings.set(LAST_GAME, com.streamlink.core.ContinueWatch.encode(gf.game.id, System.currentTimeMillis()))
         val alts = gf.streams.filter { it !== s }.distinctBy { open(it.item.url) }.filter { open(it.item.url) != open(s.item.url) }
             .map { it.item.url to it.listName }
         page(ctx, s.item.url, "$why: ${SportsText.matchup(gf.game)} from ${s.listName}", alts, SportsText.matchup(gf.game))

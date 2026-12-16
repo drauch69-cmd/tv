@@ -147,11 +147,14 @@ class HomeActivity : Activity() {
             val m = try { HomeModel.build(lists, cached, games, now, ZoneId.systemDefault()) } catch (e: Exception) {
                 Graph.log(Area.HOME, "Home could not be worked out: ${e.javaClass.simpleName}"); null
             }
-            val pick = m?.let { try { FeaturedPick.choose(it.folders, now, focusedFeatured, FeaturedPick.shared, finding = it.finding, favs = favs) } catch (_: Exception) { null } }
+            val chosen = m?.let { try { FeaturedPick.choose(it.folders, now, focusedFeatured, FeaturedPick.shared, finding = it.finding, favs = favs) } catch (_: Exception) { null } }
+            // Continue watching: the game last played from home, still live, leads with one-press resume.
+            val resume = m?.let { com.streamlink.core.ContinueWatch.pick(it.folders, com.streamlink.core.ContinueWatch.decode(Graph.settings.string(Watch.LAST_GAME)), now) }
+            val pick = resume?.let { r -> FeaturedPick.shared.ratings[r.game.id]?.let { FeaturedPick.Pick(r, it, "continue") } } ?: chosen
             main.post {
                 building = false
                 if (isFinishing || m == null) return@post
-                val look = m.look + "|" + (pick?.folder?.game?.id ?: "") + "|" + (pick?.folder?.game?.let { ScoreText.rowLine(it) } ?: "") +
+                val look = m.look + "|" + (pick?.folder?.game?.id ?: "") + (pick?.reason == "continue") + "|" + (pick?.folder?.game?.let { ScoreText.rowLine(it) } ?: "") +
                     "|" + lists.joinToString { it.id + it.name + Lists.isReading(it.id) } + "|" + Recent.all().joinToString { it.url } + "|" + waitingForFirstScores() + "|" + FavTeams.version
                 model = m
                 if (look != shownLook) { shownLook = look; draw(m, pick) }
@@ -314,7 +317,10 @@ class HomeActivity : Activity() {
         col.addView(teamLine(g.home, home >= away), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 8) })
         col.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
         val bottom = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val watch = Ui.pill(ctx, if (gf.streams.isEmpty()) "Finding streams…" else "▶  Watch") { Watch.game(ctx, gf, "Picked the featured game") }
+        val resume = pick.reason == "continue"
+        val watch = Ui.pill(ctx, when { gf.streams.isEmpty() -> "Finding streams…"; resume -> "▶  Continue watching"; else -> "▶  Watch" }) {
+            Watch.game(ctx, gf, if (resume) "Continued the last game" else "Picked the featured game")
+        }
         watch.tag = "featured"
         warmOnFocus(watch, Watch.bestUrl(gf))
         bottom.addView(watch)
@@ -323,23 +329,38 @@ class HomeActivity : Activity() {
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 18) })
         col.addView(bottom)
         card.addView(col, android.widget.FrameLayout.LayoutParams(-1, -1))
-        loadPhoto(g.league, photo, fade, h)
+        val credit = Ui.text(ctx, "", Ui.Type.META, Ui.TEXT2).apply { textSize = 11f; visibility = View.GONE; alpha = 0.8f }
+        card.addView(credit, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+            marginEnd = Ui.dp(ctx, 16); bottomMargin = Ui.dp(ctx, 10)
+        })
+        loadPhoto(g, photo, fade, credit, h)
         return android.widget.FrameLayout(ctx).apply { addView(card, android.widget.FrameLayout.LayoutParams(-1, h)) }
     }
 
-    /** The sport's photo (from the phone page) behind the featured card, placed by its focus point; the fade as set there. */
-    private fun loadPhoto(league: String, photo: ImageView, fade: View, h: Int) {
+    /**
+     * Behind the featured card: the game's city photo (Unsplash, as in Sports) when there is one, else the sport's photo
+     * from the phone page; placed by its focus point, with the sport's fade either way.
+     */
+    private fun loadPhoto(g: com.streamlink.core.Game, photo: ImageView, fade: View, credit: TextView, h: Int) {
+        val league = g.league
         val (fw, fd) = SportPhotos.fade(league)
         fade.background = Ui.photoFade(fw, fd)
-        if (!SportPhotos.has(league)) return
         val w = resources.displayMetrics.widthPixels - Ui.dp(this, 96)
         SportPhotos.cardAspect = w.toFloat() / h
         Net.executor.execute {
-            val b = try { SportPhotos.bitmap(league, w, h) } catch (_: Throwable) { null } ?: return@execute
-            val (fx, fy) = SportPhotos.focus(league)
+            val city = try {
+                if (CityPhotos.enabled()) CityPhotos.forGame(g, w, h) {
+                    // A city photo arrived after a search: draw it if this card is still on screen.
+                    main.post { if (!isFinishing && !isDestroyed && photo.isAttachedToWindow) loadPhoto(g, photo, fade, credit, h) }
+                } else null
+            } catch (_: Throwable) { null }
+            val b = city?.bitmap ?: try { SportPhotos.bitmap(league, w, h) } catch (_: Throwable) { null } ?: return@execute
+            val (fx, fy) = if (city != null) city.x to city.y else SportPhotos.focus(league)
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 photo.setImageBitmap(b)
+                credit.text = city?.credit.orEmpty()
+                credit.visibility = if (city != null && city.credit.isNotBlank()) View.VISIBLE else View.GONE
                 fun place() {
                     if (photo.width <= 0) return
                     val p = com.streamlink.core.PhotoFrame.place(b.width, b.height, photo.width, photo.height, fx, fy)
