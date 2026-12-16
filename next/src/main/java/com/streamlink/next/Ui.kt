@@ -63,6 +63,23 @@ object Ui {
             setOnClickListener { onClick() }
         }
 
+    /** The focus look for any focusable panel: surface fill; focused = brighter fill + accent ring (no scaling). */
+    fun focusBox(ctx: Context, radiusDp: Int = 12): StateListDrawable = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_focused), shape(ctx, SURFACE_HI, ACCENT, radiusDp))
+        addState(intArrayOf(), shape(ctx, SURFACE, null, radiusDp))
+    }
+
+    /** A focusable, clickable panel. */
+    fun tile(ctx: Context, vertical: Boolean = true, onClick: () -> Unit): LinearLayout = LinearLayout(ctx).apply {
+        orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        isFocusable = true
+        isClickable = true
+        background = focusBox(ctx)
+        val p = dp(ctx, 16)
+        setPadding(dp(ctx, 20), p, dp(ctx, 20), p)
+        setOnClickListener { onClick() }
+    }
+
     /** A rounded panel in the surface colour. */
     fun card(ctx: Context): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL

@@ -89,6 +89,12 @@ class FileSlot(private val file: File) : TextSlot {
         tmp.writeText(text)
         if (!tmp.renameTo(file)) { file.writeText(text); tmp.delete() }
     }
+
+    fun writeBytes(bytes: ByteArray) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(file)) { file.writeBytes(bytes); tmp.delete() }
+    }
 }
 
 class NextApp : Application() {
@@ -101,6 +107,7 @@ class NextApp : Application() {
         if (Graph.settings.bool("debug_inspect")) WebView.setWebContentsDebuggingEnabled(true)
         PhoneServer.start(this)
         Lists.init()
+        Scores.start()
         Graph.log(Area.APP, "StreamLink Next started (build ${BuildConfig.VERSION_CODE})")
     }
 

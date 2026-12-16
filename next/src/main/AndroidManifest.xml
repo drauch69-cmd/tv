@@ -49,6 +49,11 @@
             android:screenOrientation="landscape" />
 
         <activity
+            android:name=".BrowseActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
             android:name=".ListActivity"
             android:exported="false"
             android:screenOrientation="landscape" />

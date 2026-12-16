@@ -50,6 +50,7 @@ class ListActivity : Activity() {
         super.onResume()
         Graph.mode = Mode.Idle
         Lists.onChange(redraw)
+        Scores.onChange(redraw)
         Lists.attach(holder)
         Lists.read(id)
         draw()
@@ -58,6 +59,7 @@ class ListActivity : Activity() {
     override fun onPause() {
         super.onPause()
         Lists.offChange(redraw)
+        Scores.offChange(redraw)
         Lists.detach(holder)
     }
 
@@ -84,16 +86,17 @@ class ListActivity : Activity() {
             restoreFocus()
             return
         }
-        for (section in ListSections.group(ListStatus.sorted(items, now), now)) {
+        val games = Scores.games()
+        for (section in ListSections.group(ListStatus.sorted(items, now, games), now, games)) {
             col.addView(Ui.text(ctx, section.label, Ui.Type.LABEL, if (section.status == ListStatus.LIVE) Ui.LIVE else Ui.TEXT2).apply {
                 setPadding(0, Ui.dp(ctx, 28), 0, Ui.dp(ctx, 8))
             })
-            section.items.forEach { col.addView(row(it, now), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(ctx, 8) }) }
+            section.items.forEach { col.addView(row(it, now, games), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(ctx, 8) }) }
         }
         restoreFocus()
     }
 
-    private fun row(item: ListItem, now: Long): View {
+    private fun row(item: ListItem, now: Long, games: List<com.streamlink.core.Game>): View {
         val ctx = this
         val r = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -111,9 +114,9 @@ class ListActivity : Activity() {
         }
         val words = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         words.addView(Ui.text(ctx, ListText.displayTitle(item), Ui.Type.BODY).apply { maxLines = 2 })
-        ListSections.meta(item, now).takeIf { it.isNotEmpty() }?.let { words.addView(Ui.text(ctx, it, Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 }) }
+        ListSections.meta(item, now, games = games).takeIf { it.isNotEmpty() }?.let { words.addView(Ui.text(ctx, it, Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 }) }
         r.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
-        val b = ListSections.badge(item, now)
+        val b = ListSections.badge(item, now, games)
         r.addView(Ui.text(ctx, b.text, Ui.Type.LABEL, if (b.live) Ui.LIVE else Ui.TEXT2).apply { setPadding(Ui.dp(ctx, 16), 0, 0, 0) })
         return r
     }

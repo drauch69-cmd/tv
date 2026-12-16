@@ -150,13 +150,13 @@ object PhoneServer {
                 val b = body(r)
                 val url = b.optString("url").trim()
                 if (!url.startsWith("http://") && !url.startsWith("https://")) return json(out, JSONObject().put("error", "That isn't a web address."), 400)
-                Lists.add(b.optString("name"), url)
+                Lists.add(b.optString("name"), url, sportsOf(b))
                 json(out, listsJson())
             }
             r.method == "POST" && api == "lists/remove" -> { Lists.remove(body(r).optString("id")); json(out, listsJson()) }
             r.method == "POST" && api == "lists/rename" -> {
                 val b = body(r)
-                Lists.rename(b.optString("id"), b.optString("name"), b.optString("url").ifBlank { null })
+                Lists.rename(b.optString("id"), b.optString("name"), b.optString("url").ifBlank { null }, if (b.has("sports")) sportsOf(b) else null)
                 json(out, listsJson())
             }
             r.method == "POST" && api == "lists/read" -> { Lists.read(body(r).optString("id"), force = true); json(out, listsJson()) }
@@ -174,7 +174,7 @@ object PhoneServer {
         Lists.all().forEach { l ->
             val c = Lists.cached(l.id)
             val items = c?.result?.items.orEmpty()
-            a.put(JSONObject().put("id", l.id).put("name", l.name).put("url", l.url)
+            a.put(JSONObject().put("id", l.id).put("name", l.name).put("url", l.url).put("sports", JSONArray(l.sports.toList()))
                 .put("events", items.size)
                 .put("live", items.count { com.streamlink.core.ListStatus.byTime(it, now) == com.streamlink.core.ListStatus.LIVE })
                 .put("readAt", c?.readAt ?: 0).put("reading", Lists.isReading(l.id))
@@ -182,6 +182,9 @@ object PhoneServer {
         }
         return JSONObject().put("lists", a)
     }
+
+    private fun sportsOf(b: JSONObject): Set<String> =
+        com.streamlink.core.Sports.cleanSet(b.optJSONArray("sports")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList())
 
     private fun body(r: Req): JSONObject = try { JSONObject(r.body.ifBlank { "{}" }) } catch (_: Exception) { JSONObject() }
 

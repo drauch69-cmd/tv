@@ -53,8 +53,8 @@ object Lists {
     fun get(id: String): SavedList? = all().firstOrNull { it.id == id }
     private fun save(lists: List<SavedList>) { Graph.settings.set("lists", SavedListsJson.toJson(lists)); changed() }
 
-    fun add(name: String, url: String): SavedList {
-        val l = SavedList(UUID.randomUUID().toString().take(8), name.trim().ifEmpty { UrlText.host(url) }, url.trim())
+    fun add(name: String, url: String, sports: Set<String> = emptySet()): SavedList {
+        val l = SavedList(UUID.randomUUID().toString().take(8), name.trim().ifEmpty { UrlText.host(url) }, url.trim(), sports)
         save(all() + l)
         Graph.log(Area.LIST, "Added a list (${UrlText.host(url)})")
         read(l.id, force = true)
@@ -69,9 +69,9 @@ object Lists {
         Graph.log(Area.LIST, "Removed a list")
     }
 
-    fun rename(id: String, name: String, url: String?) {
+    fun rename(id: String, name: String, url: String?, sports: Set<String>? = null) {
         val changedUrl = url != null && get(id)?.url != url.trim()
-        save(all().map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }, url = url?.trim()?.ifEmpty { null } ?: it.url) else it })
+        save(all().map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }, url = url?.trim()?.ifEmpty { null } ?: it.url, sports = sports ?: it.sports) else it })
         if (changedUrl) read(id, force = true)
     }
 

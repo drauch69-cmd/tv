@@ -14,6 +14,7 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
 .fact{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:8px 0}
 .fact button{margin:0;padding:8px 12px;min-height:40px}
 #pair{display:none}
+.chip{padding:6px 10px;min-height:36px;font-size:14px;margin:6px 6px 0 0;font-weight:500}.chip.on{background:var(--accent);color:var(--bg)}
 </style></head><body>
 <h1>StreamLink Next</h1>
 
@@ -36,6 +37,8 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
     <div id="lists"></div>
     <input id="listName" placeholder="Name (optional)" autocomplete="off" style="margin-top:12px">
     <input id="listUrl" type="url" placeholder="List page link" autocomplete="off" style="margin-top:8px">
+    <div class="msg">Leagues on this list (so its games show under them):</div>
+    <div id="newSports" class="row"></div>
     <div class="row"><button onclick="addList()">Add list</button></div>
     <div id="listMsg" class="msg"></div>
   </div>
@@ -123,11 +126,24 @@ function ago(ms) {
   const m = Math.round((Date.now() - ms) / 60000);
   return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago';
 }
+const SPORTS = [['nfl','NFL'],['cfb','College football'],['nba','NBA'],['cbb','College basketball']];
+function chips(id, on, onclick) {
+  return SPORTS.map(([k, label]) => '<button class="chip' + (on.includes(k) ? ' on' : '') + '" onclick="' + onclick + '(\'' + id + '\', \'' + k + '\')">' + label + '</button>').join('');
+}
+let newSports = [];
+function toggleNew(_, k) { newSports = newSports.includes(k) ? newSports.filter(x => x !== k) : newSports.concat(k); $('newSports').innerHTML = chips('', newSports, 'toggleNew'); }
+let shownLists = [];
+async function toggleSport(id, k) {
+  const l = shownLists.find(x => x.id === id); if (!l) return;
+  const s = l.sports.includes(k) ? l.sports.filter(x => x !== k) : l.sports.concat(k);
+  drawLists(await post('lists/rename', {id, name: l.name, sports: s}));
+}
 function drawLists(j) {
+  shownLists = j.lists;
   $('lists').innerHTML = (j.lists.length ? '' : '<div class="msg">No lists yet.</div>') + j.lists.map(l =>
     '<div class="fact"><span><b>' + esc(l.name) + '</b><br><span class="msg">' +
     (l.reading ? 'reading…' : (l.error ? '<span class="warn">' + esc(l.error) + '</span>' : l.events + ' events, ' + l.live + ' live · ' + ago(l.readAt))) +
-    '</span></span><span>' +
+    '</span><br>' + chips(l.id, l.sports, 'toggleSport') + '</span><span>' +
     '<button onclick="readList(\'' + esc(l.id) + '\')">Read</button> ' +
     '<button onclick="renameList(\'' + esc(l.id) + '\', \'' + esc(l.name).replace(/'/g, '') + '\')">Rename</button> ' +
     '<button onclick="removeList(\'' + esc(l.id) + '\')">Remove</button></span></div>').join('');
@@ -136,9 +152,9 @@ async function post(path, body) { return (await api(path, {method: 'POST', body:
 async function refreshLists() { try { drawLists(await (await api('lists')).json()); } catch (e) {} }
 async function addList() {
   const url = $('listUrl').value.trim(); if (!url) return;
-  const j = await post('lists/add', {name: $('listName').value.trim(), url});
+  const j = await post('lists/add', {name: $('listName').value.trim(), url, sports: newSports});
   if (j.error) { $('listMsg').innerHTML = '<span class="warn">' + esc(j.error) + '</span>'; return; }
-  $('listUrl').value = ''; $('listName').value = '';
+  $('listUrl').value = ''; $('listName').value = ''; newSports = []; $('newSports').innerHTML = chips('', [], 'toggleNew');
   $('listMsg').innerHTML = '<span class="ok">Added. The TV is reading it.</span>';
   drawLists(j);
 }
@@ -149,6 +165,7 @@ async function renameList(id, name) {
 }
 async function readList(id) { drawLists(await post('lists/read', {id})); }
 async function update() { await api('update', {method: 'POST'}); setTimeout(refresh, 1500); }
+$('newSports').innerHTML = chips('', [], 'toggleNew');
 hello();
 setInterval(() => { if ($('main').style.display === 'block') refreshLists(); }, 5000);
 </script>
