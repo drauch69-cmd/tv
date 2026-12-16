@@ -82,8 +82,36 @@ jobs:
           }
           grep -E "BUILD SUCCESSFUL|tests completed" build.log || true
 
+      # StreamLink Next (docs/rebuild/PLAN.md). On `lab` it IS the Lab app (user, 2026-12-16): built as
+      # com.streamlink.tv.lab and released as StreamLink-Lab.apk, so the installed Lab app updates to it. Elsewhere
+      # it is a download only and may fail without stopping the other apps (it is only built with -PwithNext).
+      - name: Build StreamLink Next
+        id: next
+        continue-on-error: ${{ env.STREAMLINK_CHANNEL != 'lab' }}
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          set -o pipefail
+          NEXT_CHANNEL=next
+          [ "$STREAMLINK_CHANNEL" = lab ] && NEXT_CHANNEL=lab
+          gradle -PwithNext -PnextChannel=$NEXT_CHANNEL :next:assembleRelease --no-daemon --console=plain > next.log 2>&1 || {
+            echo "===== NEXT BUILD FAILED ====="
+            grep -E "^e: |error:|What went wrong|\.kt:[0-9]+" next.log | head -80
+            tail -40 next.log
+            exit 1
+          }
+          cp next/build/outputs/apk/release/next-release.apk StreamLink-Next.apk
+
+      - uses: actions/upload-artifact@v4
+        if: steps.next.outcome == 'success' && env.STREAMLINK_CHANNEL != 'lab'
+        with:
+          name: StreamLink-Next-apk
+          path: StreamLink-Next.apk
+
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+        run: |
+          if [ "$STREAMLINK_CHANNEL" = lab ]; then cp StreamLink-Next.apk "$APK_NAME"
+          else cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"; fi
 
       # The TV only accepts updates signed with the same certificate: stop before publishing if it changed.
       - name: Check signing certificate
@@ -106,29 +134,6 @@ jobs:
         with:
           name: ${{ env.STREAMLINK_CHANNEL == 'test' && 'StreamLink-Test-apk' || env.STREAMLINK_CHANNEL == 'sports' && 'StreamLink-Sports-apk' || env.STREAMLINK_CHANNEL == 'lab' && 'StreamLink-Lab-apk' || 'StreamLink-apk' }}
           path: ${{ env.APK_NAME }}
-
-      # StreamLink Next (docs/rebuild/PLAN.md): built and kept as a download only, never released. It may fail
-      # without stopping the apps above (it is only part of the build when asked for with -PwithNext).
-      - name: Build StreamLink Next
-        id: next
-        continue-on-error: true
-        env:
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: |
-          set -o pipefail
-          gradle -PwithNext :next:assembleRelease --no-daemon --console=plain > next.log 2>&1 || {
-            echo "===== NEXT BUILD FAILED ====="
-            grep -E "^e: |error:|What went wrong|\.kt:[0-9]+" next.log | head -80
-            tail -40 next.log
-            exit 1
-          }
-          cp next/build/outputs/apk/release/next-release.apk StreamLink-Next.apk
-
-      - uses: actions/upload-artifact@v4
-        if: steps.next.outcome == 'success'
-        with:
-          name: StreamLink-Next-apk
-          path: StreamLink-Next.apk
 
       # Also publish it as a "latest" release, so the TV can download it from one fixed link.
       - name: Publish latest release

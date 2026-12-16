@@ -65,8 +65,10 @@ In practice:
 - `test`, `integrate`, `sports-int` and `agent/*` are retired (2026-11-20); don't use or revive them. `main` stays only
   because the TV Cleaner app builds from it (`cleaner.yml`, hands off); StreamLink's `latest`/`test-latest` releases are
   frozen.
-- `lab` (2026-11-21): "StreamLink Lab" (`com.streamlink.tv.lab`, release `lab-latest`) for big redesigns; work on it
-  directly (same push OK), merge `sports` into it regularly, bring proven changes to `sports` as their own builds (see DECISIONS "Lab app").
+- `lab`: since 2026-12-16 the `lab-latest` release is **StreamLink Next** (`next/`, built as `com.streamlink.tv.lab`, so
+  the Lab app on the TV updated to it). The old Lab app code (`app/` with channel lab) still builds and tests there but
+  is no longer released. Work on `lab` directly (same push OK). Don't merge `sports` into it any more; Next takes
+  ideas from Sports by porting them.
 - This session's GitHub access may only push to `sports` and `lab`: deleting branches, tags, repo settings and Actions secrets
   are refused. Hand those to the user.
 - CI (`.github/workflows/build.yml`): every push builds and runs unit tests; `sports` publishes `sports-latest`;

@@ -76,13 +76,20 @@ object ReportText {
  */
 object Redact {
     private val URL = Regex("""\bhttps?://[^\s"'<>)\]]+""", RegexOption.IGNORE_CASE)
+    /** A bare host as the log writes it ("cdn.example.st", "cdn.example.st/…/index.m3u8"); the last label starts with a letter, so numbers ("1.2 s") don't match. */
+    private val HOST = Regex("""(?<![\w@/.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z](?![\w-])(?:/[^\s"'<>)\]]*)?""", RegexOption.IGNORE_CASE)
+
+    private val ANY = Regex(URL.pattern + "|" + HOST.pattern, RegexOption.IGNORE_CASE)
 
     fun addresses(text: String, keepHosts: Boolean = false): String {
         val seen = LinkedHashMap<String, Int>()
-        return URL.replace(text) { m ->
-            val n = seen.getOrPut(m.value) { seen.size + 1 }
-            if (!keepHosts) "<address $n>"
-            else "<address $n: ${hostOf(m.value)}>"
+        fun mark(key: String, host: String): String {
+            val n = seen.getOrPut(key.lowercase()) { seen.size + 1 }
+            return if (!keepHosts) "<address $n>" else "<address $n: $host>"
+        }
+        // One pass over both shapes, so a kept host in a replacement is never redacted again.
+        return ANY.replace(text) { m ->
+            if (URL.matches(m.value)) mark(m.value, hostOf(m.value)) else mark("host:" + m.value, m.value.substringBefore('/'))
         }
     }
 

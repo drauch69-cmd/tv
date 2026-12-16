@@ -39,4 +39,13 @@ class EventLogTest {
         assertEquals("Playing <address 1> from <address 2> then <address 1> again", Redact.addresses(t))
         assertEquals("x <address 1: cdn.example.com>", Redact.addresses("x https://cdn.example.com:8443/p", keepHosts = true))
     }
+
+    @Test fun redactsBareHostsAsTheLogWritesThem() {
+        val t = "Opening site.example.st\nStream seen after 11.3 s: p1-a.cdn.example.st/…/index.m3u8\nOpening site.example.st"
+        assertEquals("Opening <address 1>\nStream seen after 11.3 s: <address 2>\nOpening <address 1>", Redact.addresses(t))
+        // Numbers, times, versions and ordinary words stay.
+        val plain = "StreamLink Next build 330 (next) on Android 16.0, picture after 2.5 s, e.g. fine"
+        assertEquals(plain, Redact.addresses(plain))
+        assertEquals("Opening <address 1: site.example.st>", Redact.addresses("Opening site.example.st", keepHosts = true))
+    }
 }
