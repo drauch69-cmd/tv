@@ -74,4 +74,20 @@ class LadderTest {
         assertTrue(Failure.NETWORK.checksNetwork)
         assertFalse(Failure.GONE.checksNetwork)
     }
+
+    @Test fun sitePageComesBeforeReloadAndOtherSites() {
+        // Sports' order (build 377 site: one stream per page, "Source 2" on its own page).
+        for (f in listOf(Failure.STALLED, Failure.OTHER, Failure.PIECES_FAILING, Failure.STALL_STORM)) {
+            val o = Ladder.order(f)
+            assertTrue("$f", RescueStep.SITE_PAGE in o)
+            assertTrue("$f", o.indexOf(RescueStep.SITE_PAGE) < o.indexOf(RescueStep.OTHER_SITE))
+            if (RescueStep.RELOAD_PAGE in o) assertTrue("$f", o.indexOf(RescueStep.SITE_PAGE) < o.indexOf(RescueStep.RELOAD_PAGE))
+        }
+    }
+
+    @Test fun stalledWithOnlyASitePagePicksIt() {
+        val o = Ladder.order(Failure.STALLED)
+        assertEquals(RescueStep.SITE_PAGE, Ladder.next(o, 0, Facts(playing = true, hasSitePage = true, hasOtherSite = true))!!.second)
+        assertFalse(Ladder.applies(RescueStep.SITE_PAGE, Facts()))
+    }
 }

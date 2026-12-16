@@ -4,6 +4,14 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Next: automatic switch tries this site's other pages** (2026-12-16, user: "Does Next also have automatic switching
+  to secondary source ... like Sports does?", then "go add it"). Next's rescue skipped the page's own numbered pages
+  ("Source 2" on its own page), which Sports tries before other sites; on one-stream-per-page sites it reloaded and then
+  left for other sites. New rescue step `SITE_PAGE` (core `Ladder`, tested): after the page's other streams and a
+  ready backup, before reloading and other sites (also in the pieces-failing, refused-pieces, stall-storm and 2nd
+  behind-live orders); counts toward the 3 switches per watch. The player keeps this site's numbered pages seen during
+  the watch and every page played; it picks the first untried one ("Switching to this site's <name> (stream trouble)").
+  Also fixed build 379's compile error (the switch call order). Not tested on the TV.
 - **Next: frozen-picture watch, list-hold lines, page-source wording** (2026-12-16, user: "the stream is hung on the
   first frame no matter the source", then "go with all of it"). Build 377 (Next) showed the first frame and froze on
   every source with tunneled playback on; the sample's stream was healthy (1080p60 H.264 + AAC, the playlist claims

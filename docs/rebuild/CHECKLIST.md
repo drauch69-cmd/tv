@@ -130,7 +130,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 |---|---|---|---|---|
 | Broken stream gives up in ~15 s | ✅ | 1 | Moves on quickly | ◻ part (20 s stall, 30 s first picture) |
 | Reconnect (page reload) | ✅ | 1 | Recovers after a drop | ◻ |
-| Automatic switch (max 3 per watch) | ◻ | 3 | "Switched to <label>" | ◻ |
+| Automatic switch (max 3 per watch) | ◻ | 3 | "Switched to <label>" | ◻ part (2026-12-16: page streams, ready backup, this site's other pages, other sites; not TV-checked) |
 | Backups kept fresh while watching; parallel recovery race | ◻ | 3 | Drop switches to a backup in seconds | ◻ part (no parallel race) |
 | Stall storm → move on, mark source bad 4 h | ◻ | 3 | "keeps stalling; moving on" | ◻ |
 | Server slowdown → ready backup after 8 s with no video | ◻ | 3 | Switch within ~10 s | ◻ |

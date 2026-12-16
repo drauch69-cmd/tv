@@ -72,6 +72,8 @@ enum class RescueStep(val text: String) {
     PIECE_FIX("fix the failing video pieces"),
     NEXT_SOURCE("next source on this page"),
     READY_BACKUP("switch to a ready backup"),
+    /** One of the page's own numbered pages ("Source 2") not yet tried this watch (Sports does this before other sites). */
+    SITE_PAGE("this site's other page"),
     RELOAD_PAGE("reload the page"),
     RELOAD_ONCE("reload the page once"),
     OTHER_SITE("another site's stream of this game"),
@@ -103,6 +105,8 @@ data class Facts(
     val hasNextSource: Boolean = false,
     val hasReadyBackup: Boolean = false,
     val hasOtherSite: Boolean = false,
+    /** The page lists another numbered page of this site not yet tried this watch. */
+    val hasSitePage: Boolean = false,
     val reloadsLeft: Boolean = true,
     /** A network block (several broken secure connections) is known: reloading hands back the same blocked server. */
     val networkBlocked: Boolean = false,
@@ -112,7 +116,8 @@ object Ladder {
     /** What every failure falls through to, in this order. */
     val TAIL = listOf(
         RescueStep.ENGINE_RESTART, RescueStep.PIECE_FIX,
-        RescueStep.NEXT_SOURCE, RescueStep.READY_BACKUP, RescueStep.RELOAD_PAGE, RescueStep.OTHER_SITE, RescueStep.GIVE_UP,
+        RescueStep.NEXT_SOURCE, RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.RELOAD_PAGE, RescueStep.OTHER_SITE,
+        RescueStep.GIVE_UP,
     )
 
     /** A stall, a stopped live stream or a gone playlist (no player error to look at). */
@@ -120,13 +125,14 @@ object Ladder {
 
     /** Pieces keep failing while the playlist is fine: a reload would hand back the same piece server. */
     val PIECES_FAILING = listOf(
-        RescueStep.READY_BACKUP, RescueStep.OTHER_SITE, RescueStep.NEXT_SOURCE, RescueStep.RELOAD_PAGE, RescueStep.GIVE_UP,
+        RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.NEXT_SOURCE, RescueStep.RELOAD_PAGE,
+        RescueStep.GIVE_UP,
     )
 
     /** The order for [f]. [behindLiveAgain]: the 2nd fall behind live within 2 minutes while playing. */
     fun order(f: Failure, behindLiveAgain: Boolean = false, corroboratedRefusal: Boolean = false): List<RescueStep> = when (f) {
         Failure.BEHIND_LIVE ->
-            if (behindLiveAgain) listOf(RescueStep.READY_BACKUP, RescueStep.OTHER_SITE, RescueStep.JUMP_TO_LIVE)
+            if (behindLiveAgain) listOf(RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.JUMP_TO_LIVE)
             else listOf(RescueStep.JUMP_TO_LIVE)
         Failure.TUNNEL_AUDIO -> listOf(RescueStep.NO_TUNNEL) + TAIL
         Failure.BROKEN_SECURE -> listOf(RescueStep.REASK_MAIN) + TAIL
@@ -134,10 +140,10 @@ object Ladder {
             RescueStep.PIECE_ENGINE, RescueStep.CHROME_ENGINE, RescueStep.RENEW_LINK, RescueStep.NEXT_REFERER,
         ) + TAIL
         Failure.PIECES_REFUSED ->
-            listOf(RescueStep.NEXT_SOURCE, RescueStep.OTHER_SITE) +
+            listOf(RescueStep.NEXT_SOURCE, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE) +
                 (if (corroboratedRefusal) emptyList() else listOf(RescueStep.RELOAD_ONCE)) + RescueStep.GIVE_UP
         Failure.PIECES_FAILING, Failure.NO_VIDEO -> PIECES_FAILING
-        Failure.STALL_STORM -> listOf(RescueStep.READY_BACKUP, RescueStep.OTHER_SITE, RescueStep.GIVE_UP)
+        Failure.STALL_STORM -> listOf(RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.GIVE_UP)
         Failure.STALLED, Failure.GONE -> AFTER_STALL
         else -> TAIL
     }
@@ -158,6 +164,7 @@ object Ladder {
         RescueStep.READY_BACKUP -> f.hasReadyBackup
         RescueStep.RELOAD_PAGE -> f.reloadsLeft && !f.networkBlocked
         RescueStep.RELOAD_ONCE -> f.reloadsLeft && !f.networkBlocked
+        RescueStep.SITE_PAGE -> f.hasSitePage
         RescueStep.OTHER_SITE -> f.hasOtherSite
         RescueStep.GIVE_UP -> true
     }

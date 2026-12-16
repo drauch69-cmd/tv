@@ -122,6 +122,7 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
             hasNextSource = facts.hasNextSource && switches < maxSwitches,
             hasReadyBackup = facts.hasReadyBackup && switches < maxSwitches,
             hasOtherSite = facts.hasOtherSite && switches < maxSwitches,
+            hasSitePage = facts.hasSitePage && switches < maxSwitches,
             reloadsLeft = facts.reloadsLeft && reloads < MAX_RELOADS,
         )
         val (i, step) = Ladder.next(steps, from, limited) ?: (steps.size to RescueStep.GIVE_UP)
@@ -130,7 +131,7 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
             return listOf(Effect.Log("Rescue: nothing left to try"), Effect.ShowNoWorkingStream)
         }
         when (step) {
-            RescueStep.NEXT_SOURCE, RescueStep.READY_BACKUP, RescueStep.OTHER_SITE -> switches++
+            RescueStep.NEXT_SOURCE, RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE -> switches++
             RescueStep.RELOAD_PAGE, RescueStep.RELOAD_ONCE -> reloads++
             else -> {}
         }

@@ -142,4 +142,12 @@ class PlayerBrainTest {
         assertEquals("Failure: server refused (before the picture; 403)", lines(fx).first())
         assertEquals(listOf(RescueStep.NEXT_REFERER), runs(fx))
     }
+
+    @Test fun sitePagesCountAgainstTheSwitchLimit() {
+        val b = playing()
+        assertEquals(listOf(RescueStep.SITE_PAGE), runs(b.on(Event.Problem(Failure.STALLED, 5_000L, connectionUp = true), Facts(hasSitePage = true))))
+        // With the limit used up, a site page is no longer offered.
+        val c = PlayerBrain(maxSwitches = 0).apply { on(Event.Start(0)); on(Event.Picture(1_000)) }
+        assertFalse(RescueStep.SITE_PAGE in runs(c.on(Event.Problem(Failure.STALLED, 5_000L, connectionUp = true), Facts(hasSitePage = true))))
+    }
 }

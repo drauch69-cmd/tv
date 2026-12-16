@@ -282,6 +282,9 @@ class PlayerActivity : Activity() {
         offline = false
         alts = altsOf(i)
         altAt = 0
+        sitePages.clear()
+        triedPages.clear()
+        triedPages.add(pageKey(url))
         Graph.log.startPlay()
         playOpen = true
         playAt = System.currentTimeMillis()
@@ -308,8 +311,11 @@ class PlayerActivity : Activity() {
     }
 
     /** Moves to another site's page for the same game (the viewer's pick, or the rescue's "another site"). */
-    private fun switchTo(alt: Alt, onEmpty: (() -> Unit)?, sameSite: Boolean = false) {
+    private fun switchTo(alt: Alt, sameSite: Boolean = false, onEmpty: (() -> Unit)? = null) {
         Graph.log(Area.PLAY, (if (sameSite) "Opening another page on this site: " else "Switching to another site: ") + alt.label)
+        // Another site's numbered pages are its own; this site's ones no longer apply there.
+        if (!sameSite) sitePages.clear()
+        triedPages.add(pageKey(alt.url))
         releasePlayer()
         pageUrl = alt.url
         sources = emptyList()
@@ -339,7 +345,7 @@ class PlayerActivity : Activity() {
             if (alt != null && !pictureSeen) {
                 altAt++
                 Graph.log(Area.PLAY, "Nothing playable on this page; trying another site")
-                return switchTo(alt, null)
+                return switchTo(alt)
             }
             status.visibility = View.GONE
             hideCover()
@@ -726,6 +732,7 @@ class PlayerActivity : Activity() {
         pieceHostDiffers = loads.pieceHostDiffers(),
         pieceHostOnStandard = standard,
         hasOtherSite = altAt < alts.size,
+        hasSitePage = nextSitePage() != null,
         reloadsLeft = true,
     )
 
@@ -797,6 +804,14 @@ class PlayerActivity : Activity() {
                 if (alt == null) main.post { effects(brain.on(Event.StepEmpty(now(), "no other site"), facts())) }
                 else switchTo(alt) { effects(brain.on(Event.StepEmpty(now(), "the other site has no stream now"), facts())) }
             }
+            RescueStep.SITE_PAGE -> {
+                val page = nextSitePage()
+                if (page == null) main.post { effects(brain.on(Event.StepEmpty(now(), "no other page on this site"), facts())) }
+                else {
+                    Graph.log(Area.PLAY, "Switching to this site's ${page.label} (stream trouble)")
+                    switchTo(page, sameSite = true) { effects(brain.on(Event.StepEmpty(now(), "that page has no stream now"), facts())) }
+                }
+            }
             else -> main.post { effects(brain.on(Event.StepEmpty(now(), "not in this version yet"), facts())) }
         }
     }
@@ -843,7 +858,17 @@ class PlayerActivity : Activity() {
     private fun pageSourcesFound(page: String, extra: List<Pair<String, String>>) {
         if (page != pageUrl || isFinishing) return
         pageSources = extra.map { (label, url) -> Alt(url, label) }
+        for (a in pageSources) if (sitePages.none { pageKey(it.url) == pageKey(a.url) }) sitePages.add(a)
     }
+
+    /**
+     * This site's numbered pages seen during this watch (kept across this site's pages, cleared on another site), and
+     * every page played this watch: the automatic switch tries an untried one before reloading or other sites (as Sports).
+     */
+    private val sitePages = ArrayList<Alt>()
+    private val triedPages = HashSet<String>()
+    private fun pageKey(u: String) = u.substringBefore('#').trimEnd('/')
+    private fun nextSitePage(): Alt? = sitePages.firstOrNull { pageKey(it.url) !in triedPages }
 
     /** One choice in the Audio & quality panel: a track of one group, or Auto (group null). */
     private class Choice(val label: String, val type: Int, val group: androidx.media3.common.Tracks.Group?, val track: Int, val current: Boolean)
@@ -943,7 +968,7 @@ class PlayerActivity : Activity() {
                     // The page's own name for it ("Source 2"), as shown in the picker; not a count (build 377 said "source 1").
                     Graph.log(Area.PLAY, "Viewer picked this site's other page: ${alt.label}")
                     pageSources = emptyList()
-                    switchTo(alt, null, sameSite = true)
+                    switchTo(alt, sameSite = true)
                 })
             }
         }
@@ -953,7 +978,7 @@ class PlayerActivity : Activity() {
                 items.add(Ui.Pick.Row(alt.label, alt.url == pageUrl) {
                     effects(brain.on(Event.UserTookOver(now())))
                     altAt = maxOf(altAt, n + 1)
-                    switchTo(alt, null)
+                    switchTo(alt)
                 })
             }
         }
