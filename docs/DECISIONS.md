@@ -10,6 +10,15 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
+- **Rebuild Phase 1, Next skeleton** (2026-12-16): built on the session branch `claude/zen-goodall-2qbumk`, compiles in
+  CI (artifact `StreamLink-Next-apk`, never released; only built with `-PwithNext`, so it cannot block Sports/Lab).
+  Home with QR, address and pairing code; phone page (`next-phone.html`, `/api/v1`, local-host check + PIN): send,
+  remote, Copy for Claude, forget learned facts, update; finder (hidden browser), checker (remembered referer, origin
+  forms), one player run by core's `PlayerBrain` (jump to live, next source, reload page; other steps report "not in
+  this version yet"), playlist fix + unwrap, "No working stream" with Try again / Pick a source / Use the site's
+  player; report screen; crash lines; updater. Not on the TV yet: it installs as its own app (`com.streamlink.tv.next`)
+  only if sideloaded. Which Phase 1 rows are built: `CHECKLIST.md` Next column. Waiting on the user: OK to switch the
+  `lab` release to Next (replaces the Lab app on the TV), and the Phase 1 gate (a sent link plays) checked on the TV.
 - **Review fixes on lab** (2026-12-15, user's go: "do all the fixes you think are worth it, push to lab"): from three
   code reviews. Audio errors with tunneling off no longer loop on "play without tunneling"; failed piece connections
   are always closed; piece read timeout 30 s -> 10 s (a hung piece is retried before the 20 s stall check reloads the

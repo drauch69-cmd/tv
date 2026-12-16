@@ -5,7 +5,7 @@ Every feature of the current Sports app, so nothing is lost in the rebuild. Buil
 
 **Status in Sports today:** ✅ checked on the TV · ◻ built, not checked on the TV · ✖ known broken / open ·
 ✂ cut or changed for Next (see `PLAN.md`).
-**Phase** = when Next gets it (see `PLAN.md`). **Next** column: filled in as Next gets each one, `TV ✅` once the user
+**Phase** = when Next gets it (see `PLAN.md`). **Next** column: ◻ built (not checked on the TV), "part" = partly built, `TV ✅` once the user
 has checked it in Next.
 
 Every row's TV check is what the user looks for. Report lines are quoted when they prove it.
@@ -14,13 +14,13 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| Phone page served by the TV (port 8080/8081), QR code on the TV | ✅ | 1 | Scan the code, page opens | |
-| Requests only from local addresses (`HostCheck`) | ◻ | 1 | Page still works from the phone | |
-| Pairing PIN for the phone page (new) | — | 1 | First visit asks for the PIN shown on the TV | |
-| Paste a link → play | ✅ | 1 | Link plays | |
+| Phone page served by the TV (port 8080/8081), QR code on the TV | ✅ | 1 | Scan the code, page opens | ◻ |
+| Requests only from local addresses (`HostCheck`) | ◻ | 1 | Page still works from the phone | ◻ |
+| Pairing PIN for the phone page (new) | — | 1 | First visit asks for the PIN shown on the TV | ◻ |
+| Paste a link → play | ✅ | 1 | Link plays | ◻ |
 | Save a page as a list (add) | ✅ | 2 | New list shows its games | |
 | One box that tells a single link from a list page, asks "Play now / Save as list" (new) | — | 2 | Both choices work | |
-| Phone remote: pause, go live, stop, open site's player | ✅ | 1 | Each button acts on the TV | |
+| Phone remote: pause, go live, stop, open site's player | ✅ | 1 | Each button acts on the TV | ◻ part (no site's player button) |
 
 ## 2. Lists and sites
 
@@ -80,16 +80,16 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| Hidden, muted browser; popups and redirects blocked | ✅ | 1 | No popups on the TV | |
-| Start button press (`player-start.js`), player taps (biggest landscape frame, chat frames lose) | ✅ | 1 | Stream found on tap-to-play sites | |
-| Playlist spotting by path; hidden inside other requests (8 s wait for the signed copy) | ✅ | 1 | Stream found | |
-| Possible playlists by word and by repeating requests (checked by content) | ✅ (list2), ◻ (repeating) | 1 | Disguised playlists play | |
+| Hidden, muted browser; popups and redirects blocked | ✅ | 1 | No popups on the TV | ◻ |
+| Start button press (`player-start.js`), player taps (biggest landscape frame, chat frames lose) | ✅ | 1 | Stream found on tap-to-play sites | ◻ part (center taps, no frame choice) |
+| Playlist spotting by path; hidden inside other requests (8 s wait for the signed copy) | ✅ | 1 | Stream found | ◻ |
+| Possible playlists by word and by repeating requests (checked by content) | ✅ (list2), ◻ (repeating) | 1 | Disguised playlists play | ◻ part (by word only) |
 | Empty player box → press source button 1, then 2 | ◻ | 1 | "pressing source button" line | |
 | Throwaway popup windows (sites that test popups) | ◻ | 1 | ntv plays with no sandbox message | |
-| Checker: referers (page/player host first), origin, 404 = gone, refused = not played | ✅ | 1 | Only working streams play | |
+| Checker: referers (page/player host first), origin, 404 = gone, refused = not played | ✅ | 1 | Only working streams play | ◻ |
 | Engine restart when the server gives no answer | ◻ | 3 | "answers after the restart" | |
-| Early finish (a checked master playlist ends the search) | ✅ | 1 | Picture under ~10 s | |
-| Remembered address (24 h) | ✅ | 1 | "last address still works" ~2 s | |
+| Early finish (a checked master playlist ends the search) | ✅ | 1 | Picture under ~10 s | ◻ |
+| Remembered address (24 h) | ✅ | 1 | "last address still works" ~2 s | ◻ |
 | Learned habits per site + shipped habits in recipes | ✅ | 2 | "Using what worked last time" | |
 | Server memory (referer, engine) | ◻ | 2 | Fewer tries per server | |
 | Head start on focus (prefetch) | ✅ | 2 | Faster start from a focused card | |
@@ -104,10 +104,10 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| ExoPlayer, HLS + DASH, Chrome's network engine (Cronet), standard networking fallback | ✅ | 1 | Picture and sound | |
+| ExoPlayer, HLS + DASH, Chrome's network engine (Cronet), standard networking fallback | ✅ | 1 | Picture and sound | ◻ |
 | Split by host (playlist headers only to the playlist host) | ✅ | 1 | CDN pieces load | |
-| Lenient HLS/TS readers (forked Media3 pieces), playlist fixes | ✅ | 1 | Sloppy streams play | |
-| Unwrapping PNG-disguised pieces, PNG notes, tsDa section | ✅ (Willow) | 1 | Willow plays | |
+| Lenient HLS/TS readers (forked Media3 pieces), playlist fixes | ✅ | 1 | Sloppy streams play | ◻ part (playlist fixes only) |
+| Unwrapping PNG-disguised pieces, PNG notes, tsDa section | ✅ (Willow) | 1 | Willow plays | ◻ part (unwrap only) |
 | Tunneling auto-off on audio trouble, strike take-back | ◻ (flipped 5×) | 3 | Sound stays; no loop | |
 | Low delay vs smooth; smooth catches up at ≤1.02×; low-delay memory per stream | ◻ | 3 | Steady delay, no drift | |
 | Short live playlists: play point inside the list (never seek during the first pieces) | ◻ | 3 | Fewer "fell behind live" | |
@@ -118,7 +118,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Picked source fails → back to the stream underneath | ◻ | 2 | One Back leaves the player | |
 | Other live games tiles in the menu (6 + "+N") | ◻ | 4 | Tiles don't crowd the picture | |
 | Ping pill (shown only when yellow/red in Next) | ✅ | 2 | Pill appears on a bad connection | |
-| Site's own player (button only; never by itself) | ✅ | 1 | Opens from "Having trouble?" | |
+| Site's own player (button only; never by itself) | ✅ | 1 | Opens from "Having trouble?" | ◻ |
 | Clean browser player | ✂ merged | — | — | |
 | Wi-Fi lock while playing | ◻ | 1 | No drops when idle | |
 
@@ -126,8 +126,8 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| Broken stream gives up in ~15 s | ✅ | 1 | Moves on quickly | |
-| Reconnect (page reload) | ✅ | 1 | Recovers after a drop | |
+| Broken stream gives up in ~15 s | ✅ | 1 | Moves on quickly | ◻ part (20 s stall, 30 s first picture) |
+| Reconnect (page reload) | ✅ | 1 | Recovers after a drop | ◻ |
 | Automatic switch (max 3 per watch) | ◻ | 3 | "Switched to <label>" | |
 | Backups kept fresh while watching; parallel recovery race | ◻ | 3 | Drop switches to a backup in seconds | |
 | Stall storm → move on, mark source bad 4 h | ◻ | 3 | "keeps stalling; moving on" | |
@@ -139,20 +139,20 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Internet-down wait, then resume | ◻ | 3 | Recovers after a router restart | |
 | Network blocking note: "turn on the VPN" | ◻ | 3 | Plain message with VPN off | |
 | Dead-server memory (log only) | ✅ (log only) | 3 | — (kept log only) | |
-| "No working stream" screen: Try again, Pick a source, Use site's player | ✅ | 1 | Shows after everything fails | |
+| "No working stream" screen: Try again, Pick a source, Use site's player | ✅ | 1 | Shows after everything fails | ◻ |
 
 ## 8. Reports, updates, settings
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| "What happened?" report (TV + phone), report history (25 plays) | ✅ | 1 | Report readable on the phone | |
+| "What happened?" report (TV + phone), report history (25 plays) | ✅ | 1 | Report readable on the phone | ◻ part (no history) |
 | One-press capture in the player's More menu, "Copy for Claude" with addresses removed (new) | — | 2 | Copy button gives clean lines | |
 | Timing line | ◻ | 1 | "Timing:" line per play | |
 | 7-day failure tally at the top of reports | ◻ | 3 | Tally lines | |
 | Save sample zip (pages, playlists, log) | ✅ | 1 | Zip downloads on the phone | |
-| Crash and freeze recorder ("Last exit") | ◻ | 1 | Line after a crash | |
-| Memory lines | ◻ | 1 | "Memory (...)" lines | |
-| Self-updater (channel release, SHA-256, same certificate) | ✅ | 1 | Update offered and installs | |
+| Crash and freeze recorder ("Last exit") | ◻ | 1 | Line after a crash | ◻ |
+| Memory lines | ◻ | 1 | "Memory (...)" lines | ◻ part (memory trims only) |
+| Self-updater (channel release, SHA-256, same certificate) | ✅ | 1 | Update offered and installs | ◻ (lab channel only) |
 | Go back to the last good build (new) | — | 2 | Older build installs | |
 | Settings backup / restore (zip) | ◻ | 2 | Sports backup restores into Next | |
 | Recipes refreshed from GitHub without a build | ✅ | 2 | Recipe change reaches the TV | |
@@ -160,7 +160,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Learned facts shown on the phone with "forget" (new) | — | 2 | Forget clears a habit | |
 | Diagnostics page (tunneling, delay, engines, debug inspect, demo) — phone only | ◻ (toggles in player today) | 2 | Switches act | |
 | Per-build checks on the phone (Pass / Fail / Not seen) (new) | — | 2 | Answers land in the report | |
-| Remote WebView inspection | ◻ always on | 1 | Off unless switched on | |
+| Remote WebView inspection | ◻ always on | 1 | Off unless switched on | ◻ |
 
 ## Counts (2026-12-16)
 

@@ -89,6 +89,8 @@ need** (search it by class name); do not load it whole. Keep this file short: ne
   ask it and listen, they never own an `IndexReader`. List recipes for the user's TV go on `sports` (`recipes.json`).
 - Screens: `MainActivity` (home: Live games row with RedZone first, Sports row, top bar Your lists / Send a link),
   `ListsActivity`, `ListActivity`, `SportActivity`, `StreamsActivity`, `WaitingActivity`; phone page `assets/phone.html`.
+- `next/` (Gradle `:next`, only with `-PwithNext`): the StreamLink Next app (Phase 1 skeleton). CI builds it as an
+  artifact only. `Graph` (NextApp.kt) owns the log, settings, facts and mode; `PlayerActivity` runs `PlayerBrain`'s effects.
 - `core/` (Gradle `:core`): Next's pure rules, no Android code (recovery ladder, event log, stores, recipe check, ported
   pure helpers). Sports does not use it. See `core/README.md`.
 - Pure, unit-tested logic sits in small Kotlin files (`HomeModel`, `HomeFeed`, `Games`, `ScoreStatus`, `BackupLogic`...);
