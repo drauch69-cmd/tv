@@ -1,0 +1,148 @@
+package com.streamlink.next
+
+import android.app.ActivityManager
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import android.webkit.WebView
+import com.streamlink.core.CrashText
+import com.streamlink.core.log.Area
+import com.streamlink.core.log.EventLog
+import com.streamlink.core.log.ReportText
+import com.streamlink.core.store.FactKind
+import com.streamlink.core.store.FactStore
+import com.streamlink.core.store.Settings
+import com.streamlink.core.store.TextSlot
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.concurrent.thread
+
+/**
+ * The app's one owner of shared things (StreamLink Next): the event log, the settings document, the learned-facts
+ * store and the app state. Screens and services reach them only through here; there are no other singletons.
+ */
+object Graph {
+    lateinit var app: Context
+        private set
+
+    val log = EventLog()
+    lateinit var settings: Settings
+        private set
+    lateinit var facts: FactStore
+        private set
+
+    /** What the app is doing now. One place, one name (Sports used a free-form string). */
+    @Volatile var mode: Mode = Mode.Idle
+        set(value) { field = value; listeners.forEach { runCatching { it(value) } } }
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<(Mode) -> Unit>()
+    fun onMode(l: (Mode) -> Unit) { listeners.add(l) }
+
+    /** Learned facts the app keeps (each kind shows on the phone page with a "forget" button). */
+    val FACT_KINDS = listOf(
+        FactKind(Facts.LAST_ADDRESS, "Last address that played, per page", ttlMs = 24 * HOUR, max = 50),
+        FactKind(Facts.SERVER_REFERER, "Referer each stream server accepted", ttlMs = 7 * DAY, max = 100),
+    )
+
+    fun init(ctx: Context) {
+        app = ctx.applicationContext
+        settings = Settings(FileSlot(File(app.filesDir, "settings.json")))
+        facts = FactStore(FileSlot(File(app.filesDir, "facts.json")), FACT_KINDS)
+        settings.loadNote?.let { log.add(Area.APP, it) }
+    }
+
+    fun log(area: Area, text: String) { log.add(area, text) }
+
+    /** The report text the user copies ("What happened?"). */
+    fun report(): String {
+        val head = listOf(
+            "StreamLink Next build ${BuildConfig.VERSION_CODE} (${BuildConfig.CHANNEL}) on Android ${Build.VERSION.RELEASE}",
+        )
+        return ReportText.render(log.currentPlay(), ZoneId.systemDefault(), head)
+    }
+
+    private const val HOUR = 60 * 60 * 1000L
+    private const val DAY = 24 * HOUR
+}
+
+/** What the app is doing. The phone page and the list reader read it (list reads pause during video). */
+sealed interface Mode {
+    object Idle : Mode
+    object Finding : Mode
+    object Playing : Mode
+    object SitePlayer : Mode
+    val name: String get() = javaClass.simpleName.lowercase()
+}
+
+/** Fact kind ids. */
+object Facts {
+    const val LAST_ADDRESS = "last_address"
+    const val SERVER_REFERER = "server_referer"
+}
+
+/** A [TextSlot] in a file, written whole through a temporary file so a crash never leaves half a document. */
+class FileSlot(private val file: File) : TextSlot {
+    override fun read(): String? = try { if (file.exists()) file.readText() else null } catch (_: Exception) { null }
+    override fun write(text: String) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(file)) { file.writeText(text); tmp.delete() }
+    }
+}
+
+class NextApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Graph.init(this)
+        Crashes.install(this)
+        Net.init(this)
+        // Remote inspection of the hidden browser is off unless switched on in Diagnostics (review, 2026-12-16).
+        if (Graph.settings.bool("debug_inspect")) WebView.setWebContentsDebuggingEnabled(true)
+        PhoneServer.start(this)
+        Graph.log(Area.APP, "StreamLink Next started (build ${BuildConfig.VERSION_CODE})")
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= CrashText.TRIM_RUNNING_LOW) Graph.log(Area.MEMORY, CrashText.memoryText(level))
+    }
+}
+
+/** Crash and exit recorder: a crash is written at once, and reported at the top of the next report. */
+object Crashes {
+    private fun file(ctx: Context) = File(ctx.filesDir, "crash.txt")
+    private val TIME = DateTimeFormatter.ofPattern("MMM d HH:mm:ss")
+    private fun fmt(ms: Long) = TIME.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+
+    fun install(ctx: Context) {
+        val app = ctx.applicationContext
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try { file(app).writeText(CrashText.record(System.currentTimeMillis(), t.name, e)) } catch (_: Throwable) {}
+            previous?.uncaughtException(t, e)
+        }
+        thread(isDaemon = true, name = "crash-read") { readLast(app) }
+    }
+
+    private fun readLast(ctx: Context) {
+        try {
+            val f = file(ctx)
+            if (f.exists()) {
+                CrashText.crashLines(f.readText(), ::fmt).forEach { Graph.log.pin(Area.CRASH, it) }
+                f.delete()
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                val am = ctx.getSystemService(ActivityManager::class.java) ?: return
+                val last = am.getHistoricalProcessExitReasons(null, 0, 1).firstOrNull() ?: return
+                val seen = Graph.settings.long("last_exit_reported")
+                if (!CrashText.shouldReport(last.timestamp, seen)) return
+                Graph.settings.set("last_exit_reported", last.timestamp)
+                Graph.log.pin(
+                    Area.CRASH,
+                    CrashText.exitLine(last.reason, last.importance, fmt(last.timestamp), last.description, last.status),
+                )
+            }
+        } catch (_: Throwable) {}
+    }
+}

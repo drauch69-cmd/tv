@@ -1,0 +1,183 @@
+package com.streamlink.next
+
+import android.content.Context
+import android.content.Intent
+import com.streamlink.core.HostCheck
+import com.streamlink.core.UpdateState
+import com.streamlink.core.log.Area
+import com.streamlink.core.log.Redact
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+import kotlin.concurrent.thread
+
+/**
+ * The phone page the TV serves (StreamLink Next). A small HTTP server on 8080 (8081 if taken). Versioned API under
+ * /api/v1/. Two guards on every API call:
+ * - the Host header must be a local address (stops DNS-rebinding pages on the phone from driving the TV);
+ * - a 4-digit pairing PIN, shown on the TV, sent as `X-Pin` (stops anyone else on the Wi-Fi).
+ */
+object PhoneServer {
+    const val PORTS_FIRST = 8080
+    private const val MAX_BODY = 64 * 1024
+    private val pool = Executors.newFixedThreadPool(3)
+    @Volatile var port = 0
+        private set
+
+    /** The player listens here for remote buttons from the phone ("play_pause", "live", "back", "sources"). */
+    @Volatile var remote: ((String) -> Unit)? = null
+
+    /** The pairing PIN, kept in settings so it survives restarts. */
+    val pin: String
+        get() = Graph.settings.string("phone_pin").ifEmpty { null } ?: String.format(java.util.Locale.US, "%04d", SecureRandom().nextInt(10000))
+            .also { Graph.settings.set("phone_pin", it) }
+
+    fun start(ctx: Context) {
+        val app = ctx.applicationContext
+        thread(isDaemon = true, name = "phone-server") {
+            val server = listOf(PORTS_FIRST, PORTS_FIRST + 1).firstNotNullOfOrNull { p ->
+                try { ServerSocket(p) } catch (_: Exception) { null }
+            }
+            if (server == null) {
+                Graph.log(Area.PHONE, "Phone page could not start: ports $PORTS_FIRST and ${PORTS_FIRST + 1} are both taken")
+                return@thread
+            }
+            port = server.localPort
+            Graph.log(Area.PHONE, "Phone page ready on port $port")
+            while (true) {
+                val s = try { server.accept() } catch (_: Exception) { continue }
+                pool.execute { serve(app, s) }
+            }
+        }
+    }
+
+    fun address(): String? = Net.localIp()?.let { ip -> if (port == 0) null else "http://$ip:$port" }
+
+    private class Req(val method: String, val path: String, val headers: Map<String, String>, val body: String)
+
+    private fun serve(ctx: Context, s: Socket) {
+        s.use { sock ->
+            try {
+                sock.soTimeout = 10_000
+                val input = BufferedInputStream(sock.getInputStream())
+                val req = read(input) ?: return
+                val out = sock.getOutputStream()
+                route(ctx, req, out)
+            } catch (_: SocketTimeoutException) {
+            } catch (e: Exception) {
+                Graph.log(Area.PHONE, "Phone page error: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun read(input: InputStream): Req? {
+        val head = ByteArrayOutputStream()
+        var last4 = 0
+        while (true) {
+            val b = input.read()
+            if (b < 0) return null
+            head.write(b)
+            last4 = (last4 shl 8) or b
+            if (last4 == 0x0D0A0D0A) break
+            if (head.size() > 16 * 1024) return null
+        }
+        val lines = head.toString("UTF-8").split("\r\n")
+        val first = lines.first().split(" ")
+        if (first.size < 2) return null
+        val headers = lines.drop(1).mapNotNull { l ->
+            val i = l.indexOf(':')
+            if (i <= 0) null else l.substring(0, i).trim().lowercase() to l.substring(i + 1).trim()
+        }.toMap()
+        val len = headers["content-length"]?.toIntOrNull() ?: 0
+        if (len > MAX_BODY) return null
+        val body = ByteArray(len)
+        var got = 0
+        while (got < len) {
+            val n = input.read(body, got, len - got)
+            if (n < 0) break
+            got += n
+        }
+        return Req(first[0], first[1].substringBefore('?'), headers, String(body, 0, got, Charsets.UTF_8))
+    }
+
+    private fun route(ctx: Context, r: Req, out: OutputStream) {
+        if (!HostCheck.isLocal(r.headers["host"] ?: "")) return send(out, 403, "text/plain", "Open this page by the TV's address.")
+        if (r.method == "GET" && (r.path == "/" || r.path == "/index.html")) {
+            val html = ctx.assets.open("next-phone.html").bufferedReader().use { it.readText() }
+            return send(out, 200, "text/html; charset=utf-8", html)
+        }
+        if (!r.path.startsWith("/api/v1/")) return send(out, 404, "text/plain", "Not found")
+        val paired = r.headers["x-pin"] == pin
+        val api = r.path.removePrefix("/api/v1/")
+        if (api == "hello") return json(out, JSONObject().put("paired", paired).put("app", "StreamLink Next"))
+        if (!paired) return json(out, JSONObject().put("error", "pin"), 401)
+        when {
+            r.method == "GET" && api == "state" -> json(out, state())
+            r.method == "POST" && api == "play" -> {
+                val url = body(r).optString("url").trim()
+                if (!url.startsWith("http://") && !url.startsWith("https://")) return json(out, JSONObject().put("error", "That isn't a web address."), 400)
+                Graph.log(Area.PHONE, "Phone sent a link")
+                ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(PlayerActivity.EXTRA_URL, url))
+                json(out, JSONObject().put("ok", true))
+            }
+            r.method == "POST" && api == "remote" -> {
+                val key = body(r).optString("key")
+                val l = remote
+                if (l == null) json(out, JSONObject().put("error", "Nothing is playing."), 409)
+                else { android.os.Handler(android.os.Looper.getMainLooper()).post { l(key) }; json(out, JSONObject().put("ok", true)) }
+            }
+            r.method == "GET" && api == "report" -> {
+                send(out, 200, "text/plain; charset=utf-8", Redact.addresses(Graph.report()))
+            }
+            r.method == "POST" && api == "forget" -> {
+                val kind = body(r).optString("kind").ifEmpty { null }
+                Graph.facts.forget(kind, null)
+                Graph.log(Area.PHONE, "Phone asked to forget " + (kind ?: "everything learned"))
+                json(out, state())
+            }
+            r.method == "POST" && api == "update" -> {
+                if (UpdateState.phase == UpdateState.Phase.READY) Updater.install(ctx) else Updater.check(ctx, manual = true)
+                json(out, JSONObject().put("ok", true))
+            }
+            else -> send(out, 404, "text/plain", "Not found")
+        }
+    }
+
+    private fun body(r: Req): JSONObject = try { JSONObject(r.body.ifBlank { "{}" }) } catch (_: Exception) { JSONObject() }
+
+    private fun state(): JSONObject {
+        val facts = JSONArray()
+        val all = Graph.facts.all()
+        Graph.FACT_KINDS.forEach { k ->
+            facts.put(JSONObject().put("kind", k.id).put("label", k.label).put("count", all.count { it.kind == k.id }))
+        }
+        return JSONObject()
+            .put("mode", Graph.mode.javaClass.simpleName.lowercase())
+            .put("build", BuildConfig.VERSION_CODE)
+            .put("update", UpdateState.message)
+            .put("updateReady", UpdateState.phase == UpdateState.Phase.READY)
+            .put("facts", facts)
+    }
+
+    private fun json(out: OutputStream, o: JSONObject, code: Int = 200) = send(out, code, "application/json", o.toString())
+
+    private fun send(out: OutputStream, code: Int, type: String, text: String) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val status = when (code) { 200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"; 409 -> "Conflict"; else -> "Error" }
+        val head = "HTTP/1.1 $code $status\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\n" +
+            "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+        out.write(head.toByteArray(Charsets.US_ASCII))
+        out.write(bytes)
+        out.flush()
+    }
+}

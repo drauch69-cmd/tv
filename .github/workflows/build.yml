@@ -107,6 +107,29 @@ jobs:
           name: ${{ env.STREAMLINK_CHANNEL == 'test' && 'StreamLink-Test-apk' || env.STREAMLINK_CHANNEL == 'sports' && 'StreamLink-Sports-apk' || env.STREAMLINK_CHANNEL == 'lab' && 'StreamLink-Lab-apk' || 'StreamLink-apk' }}
           path: ${{ env.APK_NAME }}
 
+      # StreamLink Next (docs/rebuild/PLAN.md): built and kept as a download only, never released. It may fail
+      # without stopping the apps above (it is only part of the build when asked for with -PwithNext).
+      - name: Build StreamLink Next
+        id: next
+        continue-on-error: true
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          set -o pipefail
+          gradle -PwithNext :next:assembleRelease --no-daemon --console=plain > next.log 2>&1 || {
+            echo "===== NEXT BUILD FAILED ====="
+            grep -E "^e: |error:|What went wrong|\.kt:[0-9]+" next.log | head -80
+            tail -40 next.log
+            exit 1
+          }
+          cp next/build/outputs/apk/release/next-release.apk StreamLink-Next.apk
+
+      - uses: actions/upload-artifact@v4
+        if: steps.next.outcome == 'success'
+        with:
+          name: StreamLink-Next-apk
+          path: StreamLink-Next.apk
+
       # Also publish it as a "latest" release, so the TV can download it from one fixed link.
       - name: Publish latest release
         if: github.ref == 'refs/heads/main'

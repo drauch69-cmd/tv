@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+    <!-- Design tokens (docs/rebuild/PLAN.md "Look"): code reads them through Tokens.kt. -->
+    <color name="bg">#FF0E1116</color>
+    <color name="surface">#FF171B22</color>
+    <color name="surface_hi">#FF1F2632</color>
+    <color name="line">#FF2A303A</color>
+    <color name="text">#FFE8EAED</color>
+    <color name="text2">#FFA3ABB7</color>
+    <color name="accent">#FF4DA3FF</color>
+    <color name="live">#FFD93A40</color>
+    <color name="warn">#FFFFC66B</color>
+    <color name="ok">#FF8EE3B5</color>
+</resources>

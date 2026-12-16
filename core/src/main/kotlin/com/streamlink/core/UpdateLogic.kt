@@ -4,17 +4,17 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 /** What a release's version.json says. */
-internal data class VersionInfo(val versionCode: Int, val channel: String, val apk: String, val sha256: String)
+data class VersionInfo(val versionCode: Int, val channel: String, val apk: String, val sha256: String)
 
 /** Outcome of comparing a fetched version.json with the running app. */
-internal sealed class UpdateCheck {
+sealed class UpdateCheck {
     object UpToDate : UpdateCheck()
     class Newer(val info: VersionInfo) : UpdateCheck()
     class Invalid(val reason: String) : UpdateCheck()
 }
 
 /** Where the update UI is. Plain data so Session.stateJson() and the unit tests don't need Android. */
-internal object UpdateState {
+object UpdateState {
     enum class Phase { NONE, DOWNLOADING, READY, INSTALLING }
 
     @Volatile var phase = Phase.NONE
@@ -33,7 +33,7 @@ internal object UpdateState {
 }
 
 /** The pure parts of the updater (no Android APIs), unit tested on the JVM. */
-internal object UpdateLogic {
+object UpdateLogic {
     const val BASE = "https://github.com/drauch69-cmd/tv/releases/download"
     const val MAX_VERSION_JSON = 16 * 1024
     const val MAX_APK_BYTES = 80L * 1024 * 1024

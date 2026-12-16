@@ -1,0 +1,243 @@
+package com.streamlink.next
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.streamlink.core.PageRules
+import com.streamlink.core.Source
+import com.streamlink.core.StreamCandidate
+import com.streamlink.core.StreamCheck.Answer
+import com.streamlink.core.StreamSet
+import com.streamlink.core.StreamUrls
+import com.streamlink.core.UrlText
+import com.streamlink.core.log.Area
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.Locale
+
+/**
+ * Finds a page's stream (StreamLink Next, Phase 1): loads the page in a hidden, muted browser inside [holder], lets
+ * the shared start helper press the player's start button, taps the player, blocks popups and off-site redirects,
+ * and watches the page's requests for playlists. Each playlist found is checked ([Checker]); a checked adaptive
+ * playlist ends the search at once, a single-quality one after a short wait for its siblings.
+ *
+ * One search per Finder. [onDone] runs once, on the main thread, with the verified streams (best first) or an empty
+ * set and the reason. Ported in spirit from Sports' StreamSniffer; its later tricks (source-button presses, repeating
+ * requests, learned taps, prewarm) come back one at a time in Phase 2/3, each when a TV report shows the need.
+ */
+class Finder(private val holder: ViewGroup, private val onDone: (StreamSet) -> Unit) {
+    private val main = Handler(Looper.getMainLooper())
+    private var web: WebView? = null
+    private var pageUrl = ""
+    private var t0 = 0L
+    private var done = false
+    private var loaded = false
+    private var taps = 0
+    private val seen = ArrayList<String>()
+    private val passed = ArrayList<Source>()
+    private val answers = ArrayList<Answer>()
+    private var checking = 0
+    private var siblingWait: Runnable? = null
+
+    private fun secs() = String.format(Locale.US, "%.1f s", (SystemClock.elapsedRealtime() - t0) / 1000.0)
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun find(url: String) {
+        pageUrl = url
+        t0 = SystemClock.elapsedRealtime()
+        Graph.mode = Mode.Finding
+        Graph.log(Area.FIND, "Opening ${UrlText.host(url)} in the hidden browser")
+        tryRemembered(url)
+        val w = WebView(holder.context)
+        web = w
+        holder.addView(w, FrameLayout.LayoutParams(1280, 720))
+        w.alpha = 0.01f
+        with(w.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = false
+            userAgentString = userAgentString.replace("; wv", "")
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try { WebViewCompat.addDocumentStartJavaScript(w, asset("player-start.js"), setOf("*")) } catch (_: Exception) {}
+        }
+        w.webViewClient = Client()
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
+                Graph.log(Area.FIND, "Blocked a popup window")
+                return false
+            }
+        }
+        w.loadUrl(url)
+        main.postDelayed({ finish("no stream found in ${TIMEOUT_MS / 1000} s") }, TIMEOUT_MS)
+    }
+
+    /** Stops the search without an answer (the screen went away). */
+    fun cancel() {
+        done = true
+        cleanup()
+    }
+
+    private fun asset(name: String) = holder.context.assets.open(name).bufferedReader().use { it.readText() }
+
+    private inner class Client : WebViewClient() {
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {}
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            if (loaded || done) return
+            loaded = true
+            Graph.log(Area.FIND, "Page loaded after ${secs()}")
+            for (d in TAP_AT_MS) main.postDelayed({ tap() }, d)
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val to = request.url.toString()
+            if (!request.isForMainFrame) return false
+            if (PageRules.sameSite(pageUrl, to)) return false
+            Graph.log(Area.FIND, "Blocked a redirect to ${UrlText.host(to)}")
+            return true
+        }
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            val url = request.url.toString()
+            val host = request.url.host
+            if (PageRules.isBlockedHost(host) || PageRules.isLocalHost(host, Net.localIp())) return EMPTY()
+            if (request.method.equals("GET", true) && !request.isForMainFrame) {
+                val (stream, embedded) = StreamUrls.classify(url)
+                val headers = request.requestHeaders ?: emptyMap()
+                val carrier = headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
+                val referers = listOfNotNull(carrier, pageUrl).distinct()
+                if (stream) found(StreamCandidate(url, headers, referers, rememberable = listOf(pageUrl)))
+                for (e in embedded) found(StreamCandidate(e, emptyMap(), referers, embedded = true, rememberable = listOf(pageUrl)))
+                if (!stream && StreamUrls.isPossiblePlaylist(url)) found(StreamCandidate(url, headers, referers, possible = true, rememberable = listOf(pageUrl)))
+            }
+            return null
+        }
+    }
+
+    /** Taps the middle of the page: most players start on a tap there. */
+    private fun tap() {
+        val w = web ?: return
+        if (done || taps >= MAX_TAPS) return
+        taps++
+        val x = w.width / 2f
+        val y = w.height / 2f
+        val t = SystemClock.uptimeMillis()
+        w.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+        w.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0))
+    }
+
+    /** Called on the browser's network thread. */
+    private fun found(c: StreamCandidate) {
+        synchronized(seen) {
+            if (seen.size >= MAX_CANDIDATES || seen.any { StreamUrls.sameStream(it, c.url) }) return
+            seen += c.url
+        }
+        main.post {
+            if (done) return@post
+            Graph.log(Area.FIND, (if (c.possible) "A possible playlist" else "Stream seen") + " after ${secs()}: ${UrlText.short(c.url)}")
+            checking++
+            Net.executor.execute {
+                val r = Checker.check(c)
+                main.post { checked(r) }
+            }
+        }
+    }
+
+    private fun checked(r: Checker.Result) {
+        checking--
+        if (done) return
+        answers += r.answer
+        val src = r.source ?: return maybeFinishEmpty()
+        passed += src
+        if (r.master) return finish("a checked adaptive stream; not waiting for more")
+        if (siblingWait == null) {
+            siblingWait = Runnable { finish("checked") }.also { main.postDelayed(it, SIBLING_WAIT_MS) }
+        }
+    }
+
+    private fun maybeFinishEmpty() {
+        // Nothing passed yet and nothing is being checked: keep looking until the timeout.
+    }
+
+    private fun tryRemembered(url: String) {
+        val text = Graph.facts.get(Facts.LAST_ADDRESS, url) ?: return
+        val src = try { sourceFrom(JSONObject(text)) } catch (_: Exception) { null } ?: return
+        Graph.log(Area.FIND, "Trying the last address that worked on this page…")
+        Net.executor.execute {
+            val r = Checker.check(StreamCandidate(src.url, src.headers, src.referers, linkLabel = src.label))
+            main.post {
+                if (done) return@post
+                if (r.source != null) {
+                    Graph.log(Area.FIND, "The last address still works; playing it")
+                    passed.add(0, r.source)
+                    finish("remembered address")
+                } else {
+                    Graph.facts.forget(Facts.LAST_ADDRESS, url)
+                    Graph.log(Area.FIND, "The last address no longer works; searching the page")
+                }
+            }
+        }
+    }
+
+    private fun finish(why: String) {
+        if (done) return
+        done = true
+        val set = StreamSet(
+            pageUrl, passed.toList(),
+            reason = if (passed.isEmpty()) why else "",
+            requestedUrl = pageUrl,
+            offline = passed.isEmpty() && answers.isNotEmpty() && answers.all { it == Answer.GONE || it == Answer.REFUSED },
+        )
+        Graph.log(Area.FIND, if (passed.isEmpty()) "No stream: $why" else "Found ${passed.size} stream(s) after ${secs()} ($why)")
+        cleanup()
+        onDone(set)
+    }
+
+    private fun cleanup() {
+        main.removeCallbacksAndMessages(null)
+        web?.let { w ->
+            try { w.stopLoading(); holder.removeView(w); w.destroy() } catch (_: Exception) {}
+        }
+        web = null
+    }
+
+    companion object {
+        const val TIMEOUT_MS = 25_000L
+        const val SIBLING_WAIT_MS = 1_200L
+        const val MAX_CANDIDATES = 12
+        const val MAX_TAPS = 4
+        val TAP_AT_MS = listOf(2_500L, 6_000L, 10_000L, 15_000L)
+        private fun EMPTY() = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+
+        /** The remembered address, as saved by the player at the first picture. */
+        fun sourceJson(s: Source): String = JSONObject()
+            .put("url", s.url).put("label", s.label)
+            .put("referers", JSONArray(s.referers))
+            .put("headers", JSONObject(s.headers as Map<*, *>)).toString()
+
+        fun sourceFrom(o: JSONObject): Source? {
+            val url = o.optString("url").ifEmpty { return null }
+            val refs = o.optJSONArray("referers")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+            val h = o.optJSONObject("headers")
+            val headers = h?.keys()?.asSequence()?.associateWith { h.optString(it) } ?: emptyMap()
+            return Source(url, headers, refs, o.optString("label"))
+        }
+    }
+}

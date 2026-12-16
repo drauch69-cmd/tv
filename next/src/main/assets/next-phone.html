@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StreamLink Next</title>
+<style>
+:root{--bg:#0E1116;--surface:#171B22;--hi:#1F2632;--line:#2A303A;--text:#E8EAED;--text2:#A3ABB7;--accent:#4DA3FF;--warn:#FFC66B;--ok:#8EE3B5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif;padding:20px;max-width:560px;margin:auto}
+h1{font-size:22px;margin:4px 0 16px}h2{font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);margin:24px 0 8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+input{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--hi);color:var(--text)}
+button{font:inherit;font-weight:600;padding:12px 16px;border-radius:10px;border:0;background:var(--hi);color:var(--text);margin:8px 8px 0 0;min-height:48px}
+button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-wrap:wrap}
+.msg{color:var(--text2);margin-top:8px;min-height:1.4em}.warn{color:var(--warn)}.ok{color:var(--ok)}
+.fact{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.fact button{margin:0;padding:8px 12px;min-height:40px}
+#pair{display:none}
+</style></head><body>
+<h1>StreamLink Next</h1>
+
+<div id="pair" class="card">
+  <div>Type the 4-digit code shown on the TV.</div>
+  <input id="pin" inputmode="numeric" maxlength="4" autocomplete="off">
+  <button class="primary" onclick="pair()">Pair</button>
+  <div id="pairMsg" class="msg"></div>
+</div>
+
+<div id="main" style="display:none">
+  <div class="card">
+    <input id="url" type="url" placeholder="Paste a page link" autocomplete="off">
+    <div class="row"><button class="primary" onclick="send()">Play on TV</button><button onclick="paste()">Paste</button></div>
+    <div id="sendMsg" class="msg"></div>
+  </div>
+
+  <h2>Remote</h2>
+  <div class="card row">
+    <button onclick="key('play_pause')">Play / Pause</button>
+    <button onclick="key('live')">Go live</button>
+    <button onclick="key('sources')">Sources</button>
+    <button onclick="key('back')">Stop</button>
+  </div>
+
+  <h2>What happened?</h2>
+  <div class="card">
+    <div class="row"><button onclick="copyReport()">Copy for Claude</button></div>
+    <div id="reportMsg" class="msg">Addresses are replaced with &lt;address N&gt;.</div>
+  </div>
+
+  <h2>What the TV has learned</h2>
+  <div class="card" id="facts"></div>
+
+  <h2>App</h2>
+  <div class="card"><div id="build" class="msg"></div><button id="upd" onclick="update()">Check for updates</button></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let pin = localStorage.getItem('pin') || '';
+async function api(path, opts = {}) {
+  opts.headers = Object.assign({'X-Pin': pin, 'Content-Type': 'application/json'}, opts.headers || {});
+  const r = await fetch('/api/v1/' + path, opts);
+  if (r.status === 401) { showPair(); throw new Error('pin'); }
+  return r;
+}
+function showPair() { $('pair').style.display = 'block'; $('main').style.display = 'none'; }
+function showMain() { $('pair').style.display = 'none'; $('main').style.display = 'block'; refresh(); }
+async function hello() {
+  try { const j = await (await api('hello')).json(); j.paired ? showMain() : showPair(); }
+  catch (e) { if (e.message !== 'pin') $('pairMsg').textContent = 'Cannot reach the TV.'; }
+}
+async function pair() {
+  pin = $('pin').value.trim(); localStorage.setItem('pin', pin);
+  const j = await (await fetch('/api/v1/hello', {headers: {'X-Pin': pin}})).json();
+  if (j.paired) showMain(); else $('pairMsg').innerHTML = '<span class="warn">That code is not right.</span>';
+}
+async function send() {
+  const url = $('url').value.trim();
+  if (!url) return;
+  $('sendMsg').textContent = 'Sending…';
+  try {
+    const j = await (await api('play', {method: 'POST', body: JSON.stringify({url})})).json();
+    $('sendMsg').innerHTML = j.ok ? '<span class="ok">Sent. The TV is looking for the stream.</span>' : '<span class="warn">' + (j.error || 'Not sent.') + '</span>';
+  } catch (e) { $('sendMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+}
+async function paste() { try { $('url').value = await navigator.clipboard.readText(); } catch (e) { $('url').focus(); } }
+async function key(k) {
+  try { const j = await (await api('remote', {method: 'POST', body: JSON.stringify({key: k})})).json(); if (j.error) $('sendMsg').textContent = j.error; } catch (e) {}
+}
+async function copyReport() {
+  const text = await (await api('report')).text();
+  try { await navigator.clipboard.writeText(text); $('reportMsg').innerHTML = '<span class="ok">Copied. Paste it to Claude.</span>'; }
+  catch (e) {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+    document.execCommand('copy'); t.remove(); $('reportMsg').innerHTML = '<span class="ok">Copied.</span>';
+  }
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function drawFacts(list) {
+  $('facts').innerHTML = list.map(f => '<div class="fact"><span>' + esc(f.label) + ' (' + f.count + ')</span>' +
+    '<button onclick="forget(\'' + esc(f.kind) + '\')">Forget</button></div>').join('') +
+    '<button onclick="forget(\'\')">Forget everything</button>';
+}
+async function forget(kind) { const j = await (await api('forget', {method: 'POST', body: JSON.stringify({kind})})).json(); drawFacts(j.facts); }
+async function refresh() {
+  try {
+    const j = await (await api('state')).json();
+    drawFacts(j.facts);
+    $('build').textContent = 'Build ' + j.build + (j.update ? ' · ' + j.update : '');
+    $('upd').textContent = j.updateReady ? 'Install update on TV' : 'Check for updates';
+  } catch (e) {}
+}
+async function update() { await api('update', {method: 'POST'}); setTimeout(refresh, 1500); }
+hello();
+</script>
+</body></html>
