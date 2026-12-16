@@ -10,6 +10,19 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
+- **Sports' tricks back in Next, tunneling back, row ends hold focus** (2026-12-16, user: "go with your
+  recommendations, add back tunneling", and pressing Right/Left at a row's end must not land in another row). All
+  built without a TV test. Row ends: on home, league pages and the player's tiles, Left/Right at the end of a row does
+  nothing (rows are marked in code; Up/Down still move between rows). Tunneling: on by default (phone switch); if the
+  first picture doesn't come within 8 s of ready, two stalls come within 30 s with plenty buffered, or a decoder error
+  hits before the picture, Next replays without it until the app restarts and logs "Tunneled playback: off". It never
+  saves "off" by itself (Sports' strike system flipped 5 times; not ported). Wi-Fi kept awake while playing. Sports'
+  loading screen (game, site, three steps, Cancel, Show details). Save sample zip (with the found page's HTML, no
+  picture) and the Timing line. Finding: Sports' nudge every 2.5 s (videos started and read, the player picked as in
+  Sports and tapped up to 6 times, else the page middle), source buttons pressed (5 s, then 10 s later, at most 2,
+  only with nothing seen and no real player), repeating requests checked as possible playlists (at most 6), popups
+  given an empty throwaway window (at most 3). Player: Sports' forgiving HLS/TS readers copied in, and other-site
+  requests get only a browser's cross-site headers. Learned per-site habits stay out.
 - **League pages and the connection chip as in Sports** (2026-12-16, user: "I'd like the leagues pages to match sports
   too", then "Do all your recommendations" and the ping back in the player menu, lower left). League page: header
   ("Leagues", sport, All games, "Re-reads your pages by itself" with the last read time; press or Menu re-reads now),

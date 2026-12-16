@@ -398,8 +398,10 @@ class PlayerActivity : Activity() {
         val selector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
             setParameters(buildUponParameters().setTunnelingEnabled(tunneling))
         }
+        // Playlist-site requests keep the page's headers; other sites (CDN pieces) get only a browser's cross-site ones.
+        val data = FixingDataSource.Factory(HostSplitDataSource.Factory(src.url, network(src.headers), network(com.streamlink.core.HostHeaders.forOtherHost(src.headers))))
         val p = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(FixingDataSource.Factory(network(src.headers))))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(data))
             .setTrackSelector(selector)
             // Keeps the Wi-Fi (and the box) awake while video plays, released when it stops.
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -424,7 +426,19 @@ class PlayerActivity : Activity() {
                 .build())
         }.build()
         windowChecked = false
-        p.setMediaItem(item)
+        androidx.media3.extractor.ts.LenientLog.reset()
+        if (item.localConfiguration?.mimeType == MimeTypes.APPLICATION_M3U8) {
+            // Forgiving readers (copied from Sports): start streams that never send the keyframe Android waits for, or
+            // don't mark where frames begin, the way browsers do; and re-align audio and video stamped apart.
+            val lenient = androidx.media3.exoplayer.hls.LenientHlsExtractorFactory(
+                androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                    androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
+                true,
+            )
+            p.setMediaSource(androidx.media3.exoplayer.hls.HlsMediaSource.Factory(data).setExtractorFactory(lenient).createMediaSource(item))
+        } else {
+            p.setMediaItem(item)
+        }
         p.playWhenReady = true
         p.prepare()
         player = p

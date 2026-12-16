@@ -119,6 +119,7 @@ class NextApp : Application() {
         super.onCreate()
         Graph.init(this)
         Timing.sink = { Graph.log(Area.TIMING, it) }
+        androidx.media3.extractor.ts.LenientLog.sink = androidx.media3.extractor.ts.LenientLog.Sink { Graph.log(Area.PLAY, it) }
         Crashes.install(this)
         Net.init(this)
         // Remote inspection of the hidden browser is off unless switched on in Diagnostics (review, 2026-12-16).

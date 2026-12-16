@@ -34,14 +34,14 @@ import java.io.ByteArrayInputStream
 import java.util.Locale
 
 /**
- * Finds a page's stream (StreamLink Next, Phase 1): loads the page in a hidden, muted browser inside [holder], lets
- * the shared start helper press the player's start button, taps the player, blocks popups and off-site redirects,
- * and watches the page's requests for playlists. Each playlist found is checked ([Checker]); a checked adaptive
+ * Finds a page's stream: loads the page in a hidden, muted browser inside [holder], lets the shared start helper
+ * press the player's start button, nudges and taps the player (Sports' nudge), presses the page's own source buttons
+ * when its player box stays empty, gives popups an empty decoy window, blocks off-site redirects, and watches the
+ * page's requests for playlists (including addresses that repeat like a live playlist). Each playlist found is checked ([Checker]); a checked adaptive
  * playlist ends the search at once, a single-quality one after a short wait for its siblings.
  *
  * One search per Finder. [onDone] runs once, on the main thread, with the verified streams (best first) or an empty
- * set and the reason. Ported in spirit from Sports' StreamSniffer; its later tricks (source-button presses, repeating
- * requests, learned taps, prewarm) come back one at a time in Phase 2/3, each when a TV report shows the need.
+ * set and the reason. Ported from Sports' StreamSniffer; learned per-site taps are not ported.
  */
 class Finder(
     private val holder: ViewGroup,
@@ -57,7 +57,6 @@ class Finder(
     private var t0 = 0L
     private var done = false
     private var loaded = false
-    private var taps = 0
     private val seen = ArrayList<String>()
     private val passed = ArrayList<Source>()
     private val answers = ArrayList<Answer>()
@@ -102,9 +101,21 @@ class Finder(
         }
         w.webViewClient = Client()
         w.webChromeClient = object : WebChromeClient() {
+            // Some players only start once their popup "opened": hand it an empty hidden window that loads nothing,
+            // then throw it away (as Sports does). Past a few, popups are simply refused.
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
-                Graph.log(Area.FIND, "Blocked a popup window")
-                return false
+                val transport = resultMsg?.obj as? WebView.WebViewTransport
+                if (view == null || resultMsg == null || transport == null || decoys >= MAX_DECOYS || done) {
+                    Graph.log(Area.FIND, "Blocked a popup window")
+                    return false
+                }
+                decoys++
+                val d = makeDecoy(view)
+                transport.webView = d
+                resultMsg.sendToTarget()
+                if (decoys == 1) Graph.log(Area.FIND, "Gave a popup an empty hidden window (nothing opens)")
+                bin.postDelayed({ try { d.destroy() } catch (_: Throwable) {} }, DECOY_LIFE_MS)
+                return true
             }
         }
         w.loadUrl(pageUrl)
@@ -148,7 +159,8 @@ class Finder(
             // For Save sample: the page as it stands a few seconds in (after its player set up), read without waiting on it.
             if (timed) for (d in longArrayOf(4_000L, 12_000L)) main.postDelayed({ snapHtml() }, d)
             if (clickRef != null) return run { main.postDelayed({ clickRow() }, CLICK_SETTLE_MS) }
-            for (d in TAP_AT_MS) main.postDelayed({ tap() }, d)
+            main.postDelayed(sourceStep, SOURCE_FIRST_MS)
+            nudge()
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -170,7 +182,13 @@ class Finder(
                 val referers = listOfNotNull(carrier, pageUrl).distinct()
                 if (stream) found(StreamCandidate(url, headers, referers, rememberable = listOf(pageUrl)))
                 for (e in embedded) found(StreamCandidate(e, emptyMap(), referers, embedded = true, rememberable = listOf(pageUrl)))
-                if (!stream && StreamUrls.isPossiblePlaylist(url)) found(StreamCandidate(url, headers, referers, possible = true, rememberable = listOf(pageUrl)))
+                if (!stream && embedded.isEmpty()) {
+                    if (StreamUrls.isPossiblePlaylist(url)) found(StreamCandidate(url, headers, referers, possible = true, rememberable = listOf(pageUrl)))
+                    else if (repeatWatch.seen(url, System.currentTimeMillis()) && repeats.incrementAndGet() <= MAX_REPEATS) {
+                        main.post { if (!done) Graph.log(Area.FIND, "A repeating request may be a playlist: ${UrlText.host(url)}/…; checking it") }
+                        found(StreamCandidate(url, headers, referers, possible = true, rememberable = listOf(pageUrl)))
+                    }
+                }
             }
             return null
         }
@@ -207,7 +225,7 @@ class Finder(
                     tapAt(x, y)
                 }
             }, 3_000)
-            for (d in TAP_AT_MS) main.postDelayed({ tap() }, d + 4_000)
+            main.postDelayed({ nudge() }, 4_000)
         }
     }
 
@@ -219,18 +237,157 @@ class Finder(
         w.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0))
     }
 
-    /** Taps the middle of the page: most players start on a tap there. */
-    private fun tap() {
+    // ---- the nudge (Sports' tricks): every [NUDGE_EVERY_MS] start the page's videos, find its player and tap it ----
+    private var nudges = 0
+    private var playerX = -1f
+    private var playerY = -1f
+    private var playerKind = ""
+    private var playerTaps = 0
+    private var playerLogged = false
+    private var pageTapLogged = false
+
+    /**
+     * Runs assets/next-nudge.js: mutes and starts the page's videos, presses common play buttons, reports videos and
+     * where the player is (the biggest video; else a video-shaped frame; else a player box). A playing video's own
+     * address is checked like any stream. Then taps the player's middle (these players often spend the first tap on an
+     * ad), or with no player seen, the middle of the page on every other nudge. Repeats while nothing has been found.
+     */
+    private fun nudge() {
         val w = web ?: return
-        if (done || taps >= MAX_TAPS) return
-        taps++
-        mark(Timing.TAPPED)
-        val x = w.width / 2f
-        val y = w.height / 2f
-        val t = SystemClock.uptimeMillis()
-        w.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
-        w.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0))
+        if (done || nudges >= MAX_NUDGES) return
+        nudges++
+        val script = try { nudgeJs ?: asset("next-nudge.js").also { nudgeJs = it } } catch (_: Exception) { null }
+        if (script == null) { tapStep(w); return }
+        w.evaluateJavascript(script) { raw ->
+            if (done || web !== w) return@evaluateJavascript
+            try {
+                val o = MiniJson.parse(MiniJson.parse(raw ?: "null") as? String ?: "") as? Map<*, *>
+                if (o != null) readNudge(w, o)
+            } catch (_: Exception) {}
+            tapStep(w)
+            if (passed.isEmpty()) main.postDelayed({ nudge() }, NUDGE_EVERY_MS)
+        }
     }
+
+    private fun readNudge(w: WebView, o: Map<*, *>) {
+        val iw = (o["iw"] as? Double) ?: 0.0
+        if (iw > 0 && o["px"] is Double && w.width > 0) {
+            val scale = w.width / iw.toFloat()
+            playerX = ((o["px"] as Double) * scale).toFloat()
+            playerY = (((o["py"] as? Double) ?: 0.0) * scale).toFloat()
+            playerKind = (o["kind"] as? String) ?: "video"
+            if (!playerLogged) {
+                playerLogged = true
+                val fh = (o["fh"] as? String).orEmpty()
+                val what = when (playerKind) {
+                    "frame" -> "player frame" + if (fh.isNotEmpty()) " ($fh)" else ""
+                    "box" -> "player box (its frame isn't there yet)"
+                    else -> "video"
+                }
+                Graph.log(Area.FIND, "Found the $what after ${secs()}; tapping its middle")
+            }
+        }
+        for (v in (o["v"] as? List<*>).orEmpty()) {
+            val m = v as? Map<*, *> ?: continue
+            val src = (m["src"] as? String).orEmpty()
+            val dur = m["dur"] as? Double
+            val live = dur == null && (((m["ready"] as? Double) ?: 0.0) >= 1)
+            if (src.startsWith("http") && (StreamUrls.classify(src).first || live || (dur != null && dur > 600))) {
+                found(StreamCandidate(src, emptyMap(), listOf(pageUrl), rememberable = listOf(pageUrl)))
+            }
+        }
+    }
+
+    private fun tapStep(w: WebView) {
+        if (done || w.width <= 0) return
+        if (playerX > 0 && playerTaps < MAX_PLAYER_TAPS) {
+            playerTaps++
+            tapAt(playerX, playerY)
+        } else if (playerX <= 0 && nudges % 2 == 1) {
+            if (!pageTapLogged) { pageTapLogged = true; Graph.log(Area.FIND, "No player box seen yet; tapping the middle of the page") }
+            tapAt(w.width / 2f, w.height / 2f)
+        }
+    }
+
+    // ---- source buttons: a page whose player box stays empty until one of its own "source" buttons is pressed ----
+    private var sourceNext = 0
+    private var sourcePresses = 0
+    private val sourceStep = Runnable { pressSource() }
+
+    /**
+     * Presses one of the page's source buttons (found by structure, assets/source-switch.js), the active one skipped,
+     * when nothing has been seen and no real player is on the page; again [SOURCE_RETRY_MS] later, at most
+     * [MAX_SOURCE_PRESSES] in all. A failed click taps the button's position instead.
+     */
+    private fun pressSource() {
+        val w = web ?: return
+        fun wanted() = !done && web === w && seen.isEmpty() && !(playerX > 0 && playerKind != "box")
+        if (!wanted() || sourcePresses >= MAX_SOURCE_PRESSES) return
+        val js = try { asset("source-switch.js") } catch (_: Exception) { return }
+        w.evaluateJavascript("($js)('find')") { raw ->
+            val sw = parseSwitcher(raw)
+            if (sw == null || !wanted()) return@evaluateJavascript
+            var idx = sourceNext
+            if (idx == sw.active) idx++
+            if (idx >= sw.count) return@evaluateJavascript
+            w.evaluateJavascript("($js)('click $idx')") { r2 ->
+                if (!wanted()) return@evaluateJavascript
+                val ok = try { ((MiniJson.parse(MiniJson.parse(r2 ?: "null") as? String ?: "") as? Map<*, *>)?.get("ok")) == true } catch (_: Exception) { false }
+                if (!ok && sw.iw > 0 && w.width > 0) {
+                    val scale = w.width / sw.iw
+                    val x = sw.xs.getOrElse(idx) { 0f } * scale
+                    val y = sw.ys.getOrElse(idx) { 0f } * scale
+                    if (x > 0 && y > 0 && y < w.height) tapAt(x, y)
+                }
+                sourceNext = idx + 1
+                sourcePresses++
+                Graph.log(Area.FIND, "No player on the page yet; pressing source button ${idx + 1} of ${sw.count}")
+                if (sourcePresses < MAX_SOURCE_PRESSES) main.postDelayed(sourceStep, SOURCE_RETRY_MS)
+            }
+        }
+    }
+
+    private class Switcher(val count: Int, val active: Int, val xs: List<Float>, val ys: List<Float>, val iw: Float)
+
+    /** The answer of source-switch.js "find" (2 to 8 buttons), or null. */
+    private fun parseSwitcher(raw: String?): Switcher? {
+        val o = try {
+            val first = MiniJson.parse(raw ?: "null")
+            (if (first is String) MiniJson.parse(first) else first) as? Map<*, *>
+        } catch (_: Exception) { null } ?: return null
+        if (o["found"] != true) return null
+        val n = (o["labels"] as? List<*>)?.size ?: return null
+        if (n < 2 || n > 8) return null
+        fun nums(k: String) = (o[k] as? List<*>)?.map { (it as? Double)?.toFloat() ?: 0f }?.takeIf { it.size == n } ?: List(n) { 0f }
+        val active = ((o["active"] as? Double)?.toInt() ?: -1).let { if (it in 0 until n) it else -1 }
+        return Switcher(n, active, nums("xs"), nums("ys"), (o["iw"] as? Double)?.toFloat() ?: 0f)
+    }
+
+    // ---- popups: an empty hidden window that loads nothing ----
+    private var decoys = 0
+
+    private fun makeDecoy(parent: WebView): WebView {
+        val d = WebView(parent.context)
+        with(d.settings) {
+            javaScriptEnabled = false
+            allowFileAccess = false
+            allowContentAccess = false
+            setSupportMultipleWindows(false)
+            blockNetworkImage = true
+        }
+        d.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: WebView?, r: WebResourceRequest?): Boolean = true
+            override fun shouldInterceptRequest(v: WebView?, r: WebResourceRequest?): WebResourceResponse = EMPTY()
+            override fun onRenderProcessGone(v: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                try { v?.destroy() } catch (_: Throwable) {}
+                return true
+            }
+        }
+        return d
+    }
+
+    private val repeatWatch = com.streamlink.core.RepeatWatch()
+    private val repeats = java.util.concurrent.atomic.AtomicInteger()
 
     /** Called on the browser's network thread. */
     private fun found(c: StreamCandidate) {
@@ -377,8 +534,18 @@ class Finder(
         const val PAGE_SOURCES_READ_MS = 250L
         private const val MUTE = "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.muted=true;});}catch(e){}})()"
         const val MAX_CANDIDATES = 12
-        const val MAX_TAPS = 4
-        val TAP_AT_MS = listOf(2_500L, 6_000L, 10_000L, 15_000L)
+        const val NUDGE_EVERY_MS = 2_500L
+        const val MAX_NUDGES = 10
+        const val MAX_PLAYER_TAPS = 6
+        const val SOURCE_FIRST_MS = 5_000L
+        const val SOURCE_RETRY_MS = 10_000L
+        const val MAX_SOURCE_PRESSES = 2
+        const val MAX_REPEATS = 6
+        const val MAX_DECOYS = 3
+        const val DECOY_LIFE_MS = 5_000L
+        @Volatile private var nudgeJs: String? = null
+        /** Throws away popup decoys after their short life (outlives the search's own handlers). */
+        private val bin = Handler(Looper.getMainLooper())
         private fun EMPTY() = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
         /** The remembered address, as saved by the player at the first picture. */

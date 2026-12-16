@@ -22,5 +22,29 @@
   {
     "id": "continue",
     "text": "Play a game from the home screen, go Back home: the featured card shows that game with Continue watching; one press resumes it."
+  },
+  {
+    "id": "row-ends",
+    "text": "On the home screen and a league page, move to the last card of a row and press Right (or the first and press Left): the focus stays put; it never jumps to a card in another row."
+  },
+  {
+    "id": "loading",
+    "text": "Start a game: a loading screen shows the game and site with three steps (Opening page, Finding the stream, Starting video) ticking along, and Show details lists the latest steps. It goes away when the picture starts."
+  },
+  {
+    "id": "tunneling",
+    "text": "While a game plays, Report shows \"Tunneled playback: on\" and the picture plays smoothly with sound in sync. (If it misbehaves, Next turns it off until the app restarts and says so.)"
+  },
+  {
+    "id": "save-sample",
+    "text": "After a game plays (or fails), the phone page's Save sample button downloads a zip."
+  },
+  {
+    "id": "timing",
+    "text": "After a game starts, Report has a \"Timing:\" line with how long each step took."
+  },
+  {
+    "id": "find-tricks",
+    "text": "Play a game from a site where Next used to find nothing: Report may show \"Found the player…; tapping its middle\", \"pressing source button…\" or \"Gave a popup an empty hidden window\", and the game plays."
   }
 ]

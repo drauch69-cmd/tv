@@ -82,11 +82,11 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
 | Hidden, muted browser; popups and redirects blocked | ✅ | 1 | No popups on the TV | ◻ |
-| Start button press (`player-start.js`), player taps (biggest landscape frame, chat frames lose) | ✅ | 1 | Stream found on tap-to-play sites | ◻ part (center taps, no frame choice) |
+| Start button press (`player-start.js`), player taps (biggest landscape frame, chat frames lose) | ✅ | 1 | Stream found on tap-to-play sites | ◻ (built 2026-12-16, not TV-checked) |
 | Playlist spotting by path; hidden inside other requests (8 s wait for the signed copy) | ✅ | 1 | Stream found | ◻ |
-| Possible playlists by word and by repeating requests (checked by content) | ✅ (list2), ◻ (repeating) | 1 | Disguised playlists play | ◻ part (by word only) |
-| Empty player box → press source button 1, then 2 | ◻ | 1 | "pressing source button" line | |
-| Throwaway popup windows (sites that test popups) | ◻ | 1 | ntv plays with no sandbox message | |
+| Possible playlists by word and by repeating requests (checked by content) | ✅ (list2), ◻ (repeating) | 1 | Disguised playlists play | ◻ (built 2026-12-16, not TV-checked) |
+| Empty player box → press source button 1, then 2 | ◻ | 1 | "pressing source button" line | ◻ (built 2026-12-16, not TV-checked) |
+| Throwaway popup windows (sites that test popups) | ◻ | 1 | ntv plays with no sandbox message | ◻ (built 2026-12-16, not TV-checked) |
 | Checker: referers (page/player host first), origin, 404 = gone, refused = not played | ✅ | 1 | Only working streams play | ◻ |
 | Engine restart when the server gives no answer | ◻ | 3 | "answers after the restart" | ◻ (silent playlist before the picture) |
 | Early finish (a checked master playlist ends the search) | ✅ | 1 | Picture under ~10 s | ◻ |
@@ -106,10 +106,10 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
 | ExoPlayer, HLS + DASH, Chrome's network engine (Cronet), standard networking fallback | ✅ | 1 | Picture and sound | ◻ |
-| Split by host (playlist headers only to the playlist host) | ✅ | 1 | CDN pieces load | |
-| Lenient HLS/TS readers (forked Media3 pieces), playlist fixes | ✅ | 1 | Sloppy streams play | ◻ part (playlist fixes only) |
+| Split by host (playlist headers only to the playlist host) | ✅ | 1 | CDN pieces load | ◻ (built 2026-12-16, not TV-checked) (headers only; same engine for both) |
+| Lenient HLS/TS readers (forked Media3 pieces), playlist fixes | ✅ | 1 | Sloppy streams play | ◻ (built 2026-12-16, not TV-checked) |
 | Unwrapping PNG-disguised pieces, PNG notes, tsDa section | ✅ (Willow) | 1 | Willow plays | ◻ part (unwrap only) |
-| Tunneling auto-off on audio trouble, strike take-back | ◻ (flipped 5×) | 3 | Sound stays; no loop | ✂ not used: Next never turns tunneling on |
+| Tunneling auto-off on audio trouble, strike take-back | ◻ (flipped 5×) | 3 | Sound stays; no loop | ◻ simpler (built 2026-12-16): on by default; trouble before the first picture turns it off until restart, never saved |
 | Low delay vs smooth; smooth catches up at ≤1.02×; low-delay memory per stream | ◻ | 3 | Steady delay, no drift | ◻ (choice in Audio & quality; no per-stream memory) |
 | Short live playlists: play point inside the list (never seek during the first pieces) | ◻ | 3 | Fewer "fell behind live" | ◻ |
 | Expiring access codes renewed | ◻ | 3 | "Access code expired; getting a fresh address" then plays | ◻ |
@@ -122,7 +122,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Connection chip in the player bar, lower left (ping, stream needs, dropped) | ✅ | 4 | Chip shows with the bar | ◻ (built 2026-12-16, not TV-checked) |
 | Site's own player (button only; never by itself) | ✅ | 1 | Opens from "Having trouble?" | ◻ |
 | Clean browser player | ✂ merged | — | — | |
-| Wi-Fi lock while playing | ◻ | 1 | No drops when idle | |
+| Wi-Fi lock while playing | ◻ | 1 | No drops when idle | ◻ (built 2026-12-16, not TV-checked) |
 
 ## 7. Recovery (rebuilt as one ladder; each step ported only with evidence)
 
@@ -149,9 +149,9 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 |---|---|---|---|---|
 | "What happened?" report (TV + phone), report history (25 plays) | ✅ | 1 | Report readable on the phone | ◻ part (no history) |
 | One-press capture in the player's More menu, "Copy for Claude" with addresses removed (new) | — | 2 | Copy button gives clean lines | |
-| Timing line | ◻ | 1 | "Timing:" line per play | |
+| Timing line | ◻ | 1 | "Timing:" line per play | ◻ (built 2026-12-16, not TV-checked) |
 | 7-day failure tally at the top of reports | ◻ | 3 | Tally lines | ◻ |
-| Save sample zip (pages, playlists, log) | ✅ | 1 | Zip downloads on the phone | |
+| Save sample zip (pages, playlists, log) | ✅ | 1 | Zip downloads on the phone | ◻ (built 2026-12-16, not TV-checked) (no page picture) |
 | Crash and freeze recorder ("Last exit") | ◻ | 1 | Line after a crash | ◻ (own exits only) |
 | Memory lines | ◻ | 1 | "Memory (...)" lines | ◻ part (memory trims only) |
 | Self-updater (channel release, SHA-256, same certificate) | ✅ | 1 | Update offered and installs | ◻ (lab channel only) |
