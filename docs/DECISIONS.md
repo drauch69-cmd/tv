@@ -28,6 +28,12 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   TV; the phone remote's Stop is now "Close player"; the site's player button says it may show ads. Phone page: bigger
   chips and small buttons, larger report text. The designer's "nothing under 14 sp" advice was dropped for Sports'
   sizes. Not built locally (no Android SDK) and not TV-checked.
+  Home follow-up (user: "fix them all", from TV photos of build 377): "You have the latest version" is grey and goes
+  after 5 s (anything to act on stays amber); rows run to the screen's right edge so the next card peeks at the edge;
+  the featured card is 224 dp tall and live tiles 148 dp so the live row fits on the first screen; text over the
+  featured photo has a soft shadow and the default fade reaches further (width 0.95, dark 0.65; per-sport phone
+  settings still win); league tiles show "N LIVE", list tiles the site and their status, recent tiles the site and
+  "Play again"; titles end in "…" (a trailing dash is dropped). Not TV-checked.
 - **Rebuild Phase 0** (2026-12-16, user's go): done in this session: plan + gates (`docs/rebuild/PLAN.md`), feature
   checklist (`docs/rebuild/CHECKLIST.md`), sample rules (`docs/rebuild/SAMPLES.md`; the repo is public, so only
   sanitized fixtures), `:core` module (362 tests, run locally with `gradle -p core test`; CI runs `:core:test`), JS

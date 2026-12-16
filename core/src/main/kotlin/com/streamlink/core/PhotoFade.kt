@@ -9,8 +9,8 @@ import kotlin.math.pow
  * The photo's own left edge is always fully dark, so it meets the card with no seam.
  */
 object PhotoFade {
-    const val DEFAULT_WIDTH = 0.75f
-    const val DEFAULT_DARK = 0.5f
+    const val DEFAULT_WIDTH = 0.95f // Next (2026-12-16): reaches the scores; was 0.75
+    const val DEFAULT_DARK = 0.65f // was 0.5
     const val MIN_WIDTH = 0.1f
     const val STOPS = 13
 
