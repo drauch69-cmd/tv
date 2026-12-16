@@ -52,6 +52,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Matching list titles to games (both teams, structure only), matches kept across updates and restarts | ✅ | 2 | Right score on the right game | ◻ part (matches not kept across restarts) |
 | Status from ESPN (Live / Final / Postponed), site marker ignored when matched | ◻ | 2 | Badges agree with the score | ◻ |
 | Sport folders: Live now / Today / Tomorrow / Final, "All games" toggle, "Other" | ✅ (NBA tile) | 2 | Browse a league | ◻ |
+| League page in the Sports layout: mirrored rows, side photo card, re-read header, hint | ✅ | 4 | Looks like Sports' league page | ◻ (built 2026-12-16, not TV-checked) |
 | 24/7 channels tile | ✅ | 2 | Channels open | ◻ |
 
 ## 4. Home
@@ -118,6 +119,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Picked source fails → back to the stream underneath | ◻ | 2 | One Back leaves the player | ◻ |
 | Other live games tiles in the menu (6 + "+N") | ◻ | 4 | Tiles don't crowd the picture | ◻ (built 2026-12-16, not TV-checked) |
 | Ping pill (shown only when yellow/red in Next) | ✅ | 2 | Pill appears on a bad connection | ◻ |
+| Connection chip in the player bar, lower left (ping, stream needs, dropped) | ✅ | 4 | Chip shows with the bar | ◻ (built 2026-12-16, not TV-checked) |
 | Site's own player (button only; never by itself) | ✅ | 1 | Opens from "Having trouble?" | ◻ |
 | Clean browser player | ✂ merged | — | — | |
 | Wi-Fi lock while playing | ◻ | 1 | No drops when idle | |

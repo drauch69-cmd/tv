@@ -10,6 +10,14 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
+- **League pages and the connection chip as in Sports** (2026-12-16, user: "I'd like the leagues pages to match sports
+  too", then "Do all your recommendations" and the ping back in the player menu, lower left). League page: header
+  ("Leagues", sport, All games, "Re-reads your pages by itself" with the last read time; press or Menu re-reads now),
+  mirrored game rows (records, score or kick-off badge, flame, stream count chip), the side photo card (sport's best
+  live game chosen as on home with its own stickiness, else next up within 7 days), hint line. "Hold OK: All streams"
+  left out (user took the recommendation): Next has no per-game stream list; other sites ride along under Sources.
+  24/7 page uses the same layout without the side card. Player bar: Sports' connection chip (ping, what the stream
+  needs, dropped frames; coloured by the ping) in the lower left, under the buttons.
 - **Phase 4 TV results, Lab build 366** (2026-12-16, user's report): 6 pass, 0 fail. Passed: Sports look on home,
   sport photo, city photo, player bar, favourite team leads, flame. Not seen yet (no chance on the TV): Other live games
   tiles in the player (needs 2+ live games of one sport) and Continue watching. Report clean: a saved address answered

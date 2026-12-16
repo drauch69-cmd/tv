@@ -1,34 +1,26 @@
 [
   {
-    "id": "look-home",
-    "text": "Home looks like Sports again: the big featured card with team logos, large names and scores, a blue Watch pill; smaller live game cards below with a LIVE badge."
+    "id": "league-look",
+    "text": "Open a league (Sports row on home): it looks like Sports' league page: games as rows with the away team on the left, score or kick-off in the middle, the home team on the right, and a stream count at the far right."
   },
   {
-    "id": "sport-photo",
-    "text": "On the phone page, Sport photos: add a photo for a sport and tap a spot. On the TV the featured card for that sport shows it, framed on that spot, faded on the left."
+    "id": "league-side",
+    "text": "On a league page, the right side shows a photo card for its best live game (LIVE and the clock) or the next game (NEXT UP and the time), with a Watch button that plays it."
   },
   {
-    "id": "city-photo",
-    "text": "The featured card shows a photo of the game's city (small credit in the corner). Phone page, City photos: Next photo swaps it."
+    "id": "league-refresh",
+    "text": "On a league page, the top right says when your pages were last read; pressing it (or Menu) shows \"Reading pages…\" and then a fresh time."
   },
   {
-    "id": "player-bar",
-    "text": "While a stream plays, press any button: a dark bar rises with LIVE, the site, the game's name and the buttons; it hides again after about 5 s."
+    "id": "ping-chip",
+    "text": "While a stream plays, press a button: under the player's buttons, lower left, a small chip shows the ping (⇄ … ms) and what the stream needs (▸ …), green when the connection is good."
   },
   {
     "id": "other-games",
     "text": "With 2+ games of the same sport live: the bar shows Other live games tiles at the top right; picking one switches to that game."
   },
   {
-    "id": "favourite",
-    "text": "Phone page, Favourite teams: star a team that is playing live. Within a few seconds its game is the featured card on the TV."
-  },
-  {
     "id": "continue",
     "text": "Play a game from the home screen, go Back home: the featured card shows that game with Continue watching; one press resumes it."
-  },
-  {
-    "id": "flame",
-    "text": "A close game late (or an underdog leading) shows a flame on its card."
   }
 ]
