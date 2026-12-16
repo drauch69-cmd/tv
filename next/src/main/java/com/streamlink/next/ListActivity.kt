@@ -10,7 +10,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import com.streamlink.core.ClickRef
 import com.streamlink.core.ListItem
 import com.streamlink.core.ListSections
 import com.streamlink.core.ListStatus
@@ -139,8 +138,8 @@ class ListActivity : Activity() {
     }
 
     private fun play(item: ListItem) {
-        // A row with no address of its own: open its list page for now (replaying the click comes later).
-        val url = if (ClickRef.isClickUrl(item.url)) ClickRef.pagePart(item.url) else item.url
+        // A row with no address of its own goes as it is: the finder opens the list page and clicks the row.
+        val url = item.url
         Graph.log(com.streamlink.core.log.Area.PLAY, "Picked an event from a list")
         Recent.add(url, ListText.displayTitle(item))
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url))

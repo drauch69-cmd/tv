@@ -65,8 +65,8 @@ class HomeActivity : Activity() {
         val bar = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bar.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         bar.addView(Ui.button(ctx, "Send a link") { toggleSend(true) })
-        bar.addView(Ui.button(ctx, "What happened?") { startActivity(Intent(ctx, ReportActivity::class.java)) }, gap())
         bar.addView(updateButton, gap())
+        bar.addView(Ui.button(ctx, "Options") { showOptions() }, gap())
         root.addView(bar)
         updateLine = Ui.text(ctx, "", Ui.Type.META, Ui.WARN).apply { visibility = View.GONE; setPadding(0, Ui.dp(ctx, 8), 0, 0) }
         root.addView(updateLine)
@@ -371,6 +371,28 @@ class HomeActivity : Activity() {
         Bitmap.createBitmap(px, size, size, Bitmap.Config.RGB_565)
     } catch (_: Exception) { null }
 
+    // ---- options sheet ----
+
+    /** Everything that isn't watching: send a link, the report, updates, switches, close. */
+    private fun showOptions() {
+        val headStart = Graph.settings.bool("head_start", true)
+        val demo = com.streamlink.core.DemoGames.on
+        val items = listOf<Pair<String, () -> Unit>>(
+            "Send a link (QR code and pairing code)" to { toggleSend(true) },
+            "What happened? (report)" to { startActivity(Intent(this, ReportActivity::class.java)) },
+            (if (UpdateState.phase == UpdateState.Phase.READY) "Install update (build ${UpdateState.build})" else "Check for updates") to { onUpdate() },
+            "Head start on focused games: ${if (headStart) "on" else "off"}" to {
+                Graph.settings.set("head_start", !headStart)
+                if (headStart) HeadStart.stop()
+            },
+            "Demo games: ${if (demo) "on" else "off"}" to { com.streamlink.core.DemoGames.on = !demo; Lists.poke() },
+            "Close StreamLink" to { finishAffinity() },
+        )
+        android.app.AlertDialog.Builder(this).setTitle("Options")
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
+            .show()
+    }
+
     // ---- updates ----
 
     private fun onUpdate() {
@@ -399,6 +421,8 @@ class HomeActivity : Activity() {
         }
         updateLine.text = text
         updateLine.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
-        updateButton.text = if (UpdateState.phase == UpdateState.Phase.READY) "Install update" else "Check for updates"
+        updateButton.text = "Install update"
+        // The bar shows the update button only when one is ready; checking lives in Options.
+        updateButton.visibility = if (UpdateState.phase == UpdateState.Phase.READY) View.VISIBLE else View.GONE
     }
 }

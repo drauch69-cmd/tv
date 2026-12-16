@@ -26,7 +26,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| List reader in a hidden browser (`list-extract.js`, learned shapes, structure only) | ✅ | 2 | Your lists show games, times and Live marks | ◻ part (no learned shapes) |
+| List reader in a hidden browser (`list-extract.js`, learned shapes, structure only) | ✅ | 2 | Your lists show games, times and Live marks | ◻ |
 | Quick reads (download only, browser as fallback; per-site verdict) | ✅ | 2 | "quick way" lines, reads under 2 s | ◻ |
 | Data-file recipes (reedstreams, ntv, streamfree) | ◻ | 2 | "data file" lines with events | ◻ |
 | "Show more" pressing (`list-expand.js`) | ◻ | 2 | "pressed N 'show more'" on a long page | ◻ |
@@ -72,7 +72,7 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Sport photos (upload, focus point, fade sliders) | ◻ | 4 | Photo framed as on the phone | |
 | City photos (Unsplash), Next photo, credit | ◻ | 4 | Photo of the game's city | |
 | Demo games (phone checkbox) | ◻ | 4 | Made-up games fill home | ◻ |
-| Options sheet (send a link, updates, head start, close, QR) | ◻ | 2 | Sheet opens from the top bar | |
+| Options sheet (send a link, updates, head start, close, QR) | ◻ | 2 | Sheet opens from the top bar | ◻ (one Options button; update button shows only when ready) |
 | Favourite teams first (new) | — | 4 | Favourite's game leads | |
 | Continue watching from the featured card (new) | — | 4 | One press resumes a live game | |
 

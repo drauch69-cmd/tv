@@ -44,6 +44,7 @@ object Graph {
         FactKind(Facts.LAST_ADDRESS, "Last address that played, per page", ttlMs = 24 * HOUR, max = 50),
         FactKind(Facts.SERVER_REFERER, "Referer each stream server accepted", ttlMs = 7 * DAY, max = 100),
         FactKind(Facts.OFFLINE, "Events whose stream was offline (for 15 min)", ttlMs = 15 * 60_000L, max = 50),
+        FactKind(Facts.LIST_SHAPE, "What one event row looks like on each list site", ttlMs = 60 * DAY, max = 60),
         FactKind(Facts.QUICK_READ, "List sites that read the quick way (or need the browser)", ttlMs = 30 * DAY, max = 100),
     )
 
@@ -84,6 +85,7 @@ object Facts {
     const val SERVER_REFERER = "server_referer"
     const val QUICK_READ = "quick_read"
     const val OFFLINE = "offline"
+    const val LIST_SHAPE = "list_shape"
 }
 
 /** A [TextSlot] in a file, written whole through a temporary file so a crash never leaves half a document. */

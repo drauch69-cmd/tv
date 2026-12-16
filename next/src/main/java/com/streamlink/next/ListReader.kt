@@ -15,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.streamlink.core.FeedRecipe
 import com.streamlink.core.FramePick
+import com.streamlink.core.LearnedShapes
 import com.streamlink.core.ListParse
 import com.streamlink.core.ListRecipe
 import com.streamlink.core.ListResult
@@ -145,7 +146,7 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
                 if (finished || done) return
                 finished = true
                 val script = asset("list-extract.js") ?: return quickOver(null, "reader script missing")
-                view.evaluateJavascript("($script)(${recipeArg(base).first}, null)") { raw ->
+                view.evaluateJavascript("($script)(${recipeArg(base).first}, ${shapesArg()})") { raw ->
                     if (done || quickWeb !== view) return@evaluateJavascript
                     val (_, recipe) = recipeArg(base)
                     val ex = try {
@@ -194,6 +195,13 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
             QuickLogic.matches(full, q) { com.streamlink.core.ScoreMatch.find(it.title, it.startMillis, games) != null } -> { saveVerdict(true); Graph.log(Area.LIST, "The quick way finds the same events on $host; next reads use it") }
             else -> { saveVerdict(false); Graph.log(Area.LIST, "The quick way misses events on $host (${q.size} vs ${full.size}); the browser stays") }
         }
+    }
+
+    /** The shapes learned on this site (the list page's and the frame's host), as list-extract.js's second argument. */
+    private fun shapesArg(): String {
+        val shapes = listOf(Uri.parse(page).host, Uri.parse(url).host).mapNotNull { LearnedShapes.key(it) }.distinct()
+            .flatMap { LearnedShapes.decode(Graph.facts.get(Facts.LIST_SHAPE, it)) }.distinct()
+        return if (shapes.isEmpty()) "null" else JSONObject.quote(LearnedShapes.encode(shapes))
     }
 
     /** The row recipe argument for list-extract.js on [pageUrl], and the recipe it came from. */
@@ -278,7 +286,7 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
         val rowRecipe = recipe?.takeIf { it.item != null }
         val arg = if (rowRecipe != null) JSONObject.quote(rowRecipe.toJson()) else "null"
         val script = asset("list-extract.js") ?: return finish(fail("Reader script missing"))
-        w.evaluateJavascript("($script)($arg, null)") { raw ->
+        w.evaluateJavascript("($script)($arg, ${shapesArg()})") { raw ->
             if (done) return@evaluateJavascript
             val ex = try {
                 ListParse.extraction(MiniJson.parse(raw ?: "null") as? String ?: "", page, rowRecipe?.host, zone = recipe?.zone ?: ZoneId.systemDefault())
@@ -305,6 +313,14 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
         val now = System.currentTimeMillis()
         Graph.log(Area.LIST, "Read ${r.items.size} events (${if (r.method.startsWith("recipe")) "recipe" else how}) in ${secs()}")
         if (quickMode == QuickLogic.Mode.TEST) judgeQuick(r.items)
+        // A real list on this site: remember its row shape, so a sibling page with a single event can be read.
+        if (LearnedShapes.worthKeeping(ex.shape, ex.shapeTimed, r.items.size, r.method.startsWith("recipe"))) {
+            listOf(Uri.parse(page).host, Uri.parse(url).host).mapNotNull { LearnedShapes.key(it) }.distinct().forEach { h ->
+                val now = LearnedShapes.decode(Graph.facts.get(Facts.LIST_SHAPE, h))
+                val merged = LearnedShapes.merge(now, ex.shape)
+                if (merged != now) Graph.facts.put(Facts.LIST_SHAPE, h, LearnedShapes.encode(merged))
+            }
+        }
         if (ex.debug.isNotEmpty()) Graph.log(Area.LIST, ex.debug.take(300))
         if (r.items.isNotEmpty()) {
             val counts = r.items.groupingBy { ListStatus.byTime(it, now) }.eachCount()

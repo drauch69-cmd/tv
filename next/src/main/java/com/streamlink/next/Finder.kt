@@ -16,6 +16,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.streamlink.core.ClickRef
+import com.streamlink.core.MiniJson
 import com.streamlink.core.PageRules
 import com.streamlink.core.PageSources
 import com.streamlink.core.Source
@@ -65,7 +67,10 @@ class Finder(
 
     @SuppressLint("SetJavaScriptEnabled")
     fun find(url: String) {
-        pageUrl = url
+        // A list row with no link of its own: load the list page, then click the row (assets/click-row.js).
+        clickRef = ClickRef.parse(url)
+        if (clickRef == null && ClickRef.isClickUrl(url)) Graph.log(Area.FIND, "The event's click mark is damaged; opening the list page")
+        pageUrl = clickRef?.pageUrl ?: ClickRef.pagePart(url)
         t0 = SystemClock.elapsedRealtime()
         Graph.mode = Mode.Finding
         Graph.log(Area.FIND, "Opening ${UrlText.host(url)} in the hidden browser")
@@ -92,8 +97,8 @@ class Finder(
                 return false
             }
         }
-        w.loadUrl(url)
-        main.postDelayed({ finish("no stream found in ${TIMEOUT_MS / 1000} s") }, TIMEOUT_MS)
+        w.loadUrl(pageUrl)
+        main.postDelayed({ finish("no stream found in ${TIMEOUT_MS / 1000} s") }, TIMEOUT_MS + (if (clickRef != null) CLICK_EXTRA_MS else 0L))
     }
 
     /** Stops the search without an answer (the screen went away). */
@@ -112,6 +117,7 @@ class Finder(
             if (loaded || done) return
             loaded = true
             Graph.log(Area.FIND, "Page loaded after ${secs()}")
+            if (clickRef != null) return run { main.postDelayed({ clickRow() }, CLICK_SETTLE_MS) }
             for (d in TAP_AT_MS) main.postDelayed({ tap() }, d)
         }
 
@@ -138,6 +144,48 @@ class Finder(
             }
             return null
         }
+    }
+
+    private var clickRef: ClickRef? = null
+    private var clickTries = 0
+
+    /** Finds the event's row on the (settled) list page and clicks it; a few tries while the list fills in. Then the usual taps. */
+    private fun clickRow() {
+        val w = web ?: return
+        val ref = clickRef ?: return
+        if (done) return
+        val script = try { asset("click-row.js") } catch (_: Exception) { return finish("click script missing") }
+        clickTries++
+        w.evaluateJavascript("($script)(${JSONObject.quote(ClickRef.specJson(ref))})") { raw ->
+            if (done || web !== w) return@evaluateJavascript
+            val o = try { MiniJson.parse(MiniJson.parse(raw ?: "null") as? String ?: "") as? Map<*, *> } catch (_: Exception) { null }
+            if (o == null || o["ok"] != true) {
+                val why = (o?.get("why") as? String) ?: "no answer from the page"
+                if (clickTries < CLICK_TRIES) return@evaluateJavascript run { main.postDelayed({ clickRow() }, 2_000) }
+                Graph.log(Area.FIND, "Could not find the event's row on the list page ($why)")
+                return@evaluateJavascript finish("the event's row was not found on the list page ($why)")
+            }
+            Graph.log(Area.FIND, "Opened the event by clicking its row on the list page (matched by ${o["how"]})")
+            val iw = (o["iw"] as? Double) ?: 0.0
+            val scale = if (iw > 0 && w.width > 0) w.width / iw.toFloat() else w.resources.displayMetrics.density
+            val x = ((o["x"] as? Double) ?: 0.0).toFloat() * scale
+            val y = ((o["y"] as? Double) ?: 0.0).toFloat() * scale
+            // Nothing opened after 3 s (still on the list page, nothing seen): tap the row itself.
+            main.postDelayed({
+                if (!done && seen.isEmpty() && ClickRef.pagePart(w.url ?: "").trimEnd('/') == pageUrl.trimEnd('/')) {
+                    Graph.log(Area.FIND, "The click did not open anything; tapping the row")
+                    tapAt(x, y)
+                }
+            }, 3_000)
+            for (d in TAP_AT_MS) main.postDelayed({ tap() }, d + 4_000)
+        }
+    }
+
+    private fun tapAt(x: Float, y: Float) {
+        val w = web ?: return
+        val t = SystemClock.uptimeMillis()
+        w.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+        w.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0))
     }
 
     /** Taps the middle of the page: most players start on a tap there. */
@@ -277,6 +325,9 @@ class Finder(
         const val TIMEOUT_MS = 25_000L
         const val SIBLING_WAIT_MS = 1_200L
         const val PAGE_SOURCES_MAX_MS = 3_000L
+        const val CLICK_SETTLE_MS = 2_500L
+        const val CLICK_TRIES = 5
+        const val CLICK_EXTRA_MS = 15_000L
         const val PAGE_SOURCES_READ_MS = 250L
         private const val MUTE = "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.muted=true;});}catch(e){}})()"
         const val MAX_CANDIDATES = 12

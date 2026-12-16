@@ -19,8 +19,9 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   timer with back-off (3 bad reads: 30 min, then 2 h) and skip-when-nothing-on, offline marks (15 min, list screen);
   phone: Save as list beside Play on TV, full settings backup/restore (JSON; keeps the TV's own PIN), per-build checks
   (assets/next-checks.json; answers at the top of the report). "Go back to the last good build" is dropped: Android
-  refuses an older build over a newer one without uninstalling. Still open in Phase 2: options sheet on the TV,
-  learned list shapes, replaying click-only rows.
+  refuses an older build over a newer one without uninstalling. Then (same day, user's "go"): an Options
+  menu on the TV top bar, learned list shapes (a learned fact per site), and rows with no link of their own are
+  played by clicking them on the list page (assets/click-row.js). Phase 2 is fully built; none of it is TV-tested.
 - **Rebuild Phase 2, slice 3: sources and import** (2026-12-16, on lab): the player gets a game's other streams (other
   lists) as "other site" sources: in the Sources panel, for the rescue's "another site" step, and when a page has
   nothing playable. Head start on focused game cards (3 min; phone switch). Phone page imports the lists from a Sports

@@ -1,10 +1,42 @@
 [
-  {"id": "demo-home", "text": "Turn on Demo games (App card below). The TV home shows a featured card and a LIVE GAMES row."},
-  {"id": "league-screen", "text": "On the TV, open a league under LEAGUES: its games show, grouped by day."},
-  {"id": "recent-row", "text": "After playing something, Home shows it under RECENT."},
-  {"id": "audio-quality", "text": "While a stream plays, open the bar (OK) and press Audio & quality: it lists qualities, or says there is only one."},
-  {"id": "sources-panel", "text": "Sources lists this page's streams; on a site with its own Link 1 / Link 2 buttons, extra \"own page\" entries appear."},
-  {"id": "save-as-list", "text": "Paste a list page link at the top of this page and press Save as list: it shows under Your lists with events."},
-  {"id": "backup-restore", "text": "Save a backup (Backups), then Restore it: your lists stay the same."},
-  {"id": "pill", "text": "On a bad connection, a yellow or red Connection pill shows top right in the player (and is gone when it's fine)."}
+  {
+    "id": "options",
+    "text": "On the TV home, the top bar has Options: it opens a menu with Send a link, What happened?, Check for updates, Head start, Demo games and Close."
+  },
+  {
+    "id": "demo-home",
+    "text": "Turn on Demo games (App card below). The TV home shows a featured card and a LIVE GAMES row."
+  },
+  {
+    "id": "league-screen",
+    "text": "On the TV, open a league under LEAGUES: its games show, grouped by day."
+  },
+  {
+    "id": "recent-row",
+    "text": "After playing something, Home shows it under RECENT."
+  },
+  {
+    "id": "audio-quality",
+    "text": "While a stream plays, open the bar (OK) and press Audio & quality: it lists qualities, or says there is only one."
+  },
+  {
+    "id": "sources-panel",
+    "text": "Sources lists this page's streams; on a site with its own Link 1 / Link 2 buttons, extra \"own page\" entries appear."
+  },
+  {
+    "id": "save-as-list",
+    "text": "Paste a list page link at the top of this page and press Save as list: it shows under Your lists with events."
+  },
+  {
+    "id": "backup-restore",
+    "text": "Save a backup (Backups), then Restore it: your lists stay the same."
+  },
+  {
+    "id": "pill",
+    "text": "On a bad connection, a yellow or red Connection pill shows top right in the player (and is gone when it's fine)."
+  },
+  {
+    "id": "click-rows",
+    "text": "A list whose rows have no link of their own (the site opens them with a click): picking a row plays it. What happened? says \"Opened the event by clicking its row\"."
+  }
 ]

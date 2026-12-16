@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
-import com.streamlink.core.ClickRef
 import com.streamlink.core.GameFolder
 import com.streamlink.core.GamePick
 import com.streamlink.core.ScoreText
@@ -66,7 +65,8 @@ object Watch {
             .putExtra(PlayerActivity.EXTRA_ALT_LABELS, alts.map { it.second }.toTypedArray()))
     }
 
-    fun open(url: String) = if (ClickRef.isClickUrl(url)) ClickRef.pagePart(url) else url
+    /** The address the player opens. A row with no link of its own (a click on the list page) goes as it is: the finder replays the click. */
+    fun open(url: String) = url
 
     /** Plays the best stream of a game (best-ranked list first); the game's other streams go along as other sites. */
     fun game(ctx: Context, gf: GameFolder, why: String) {
