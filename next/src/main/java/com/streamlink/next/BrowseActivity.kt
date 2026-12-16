@@ -26,7 +26,18 @@ import com.streamlink.core.FeaturedPick
 import com.streamlink.core.GameFolder
 import com.streamlink.core.GamePick
 import com.streamlink.core.ScoreStatus
-import com.streamlink.coreclass BrowseActivity : Activity() {
+import com.streamlink.core.ScoreText
+import com.streamlink.core.TeamSide
+
+/**
+ * One league (StreamLink Next "Browse"), laid out as Sports' league page: a header ("Leagues", the sport, All games,
+ * and "Re-reads your pages by itself" with when they were read; pressing it or Menu re-reads now); games in Live now /
+ * Today / Tomorrow / the day after / Final as mirrored rows (away name + logo, score or kick-off in the middle, logo +
+ * home name, stream count); pressing a game plays its best stream. "All games" also shows games no list carries.
+ * Below: "Other", events of the league's lists that match no game. On the right, a photo card for the sport's best
+ * live game (chosen as on home) or the next game up. The 24/7 screen uses the same page without the side card.
+ */
+class BrowseActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var league: String
     private lateinit var rows: LinearLayout
@@ -352,17 +363,6 @@ import com.streamlink.coreclass BrowseActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = Ui.dp(ctx, 10) })
         if (showScore) row.addView(Ui.text(ctx, ScoreText.points(t), Ui.Type.TITLE, c), LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 12) })
         return row
-    }
-
-.page(ctx, st.item.url, "Picked an event from ${st.listName}", title = ListText.displayTitle(st.item)) }
-                t.tag = "other:" + st.item.url
-                t.addView(Ui.text(ctx, ListText.displayTitle(st.item), Ui.Type.BODY).apply { maxLines = 1 })
-                t.addView(Ui.text(ctx, (ListSections.meta(st.item, now).ifEmpty { "" } + "  ·  " + st.listName).trim(' ', '·'), Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 })
-                col.addView(t, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(ctx, 8) })
-            }
-        }
-        val target = keep?.let { k -> all(col).firstOrNull { it.tag == k } } ?: all(col).firstOrNull { it.tag != "allgames" } ?: all(col).firstOrNull()
-        target?.requestFocus()
     }
 
     /** The 24/7 screen: every always-on channel of any list, best-ranked list first. */
