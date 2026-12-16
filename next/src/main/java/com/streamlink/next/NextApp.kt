@@ -44,6 +44,7 @@ object Graph {
         FactKind(Facts.LAST_ADDRESS, "Last address that played, per page", ttlMs = 24 * HOUR, max = 50),
         FactKind(Facts.SERVER_REFERER, "Referer each stream server accepted", ttlMs = 7 * DAY, max = 100),
         FactKind(Facts.OFFLINE, "Events whose stream was offline (for 15 min)", ttlMs = 15 * 60_000L, max = 50),
+        FactKind(Facts.BAD_SOURCE, "Streams that kept stalling (tried last for 4 h)", ttlMs = 4 * HOUR, max = 50),
         FactKind(Facts.LIST_SHAPE, "What one event row looks like on each list site", ttlMs = 60 * DAY, max = 60),
         FactKind(Facts.QUICK_READ, "List sites that read the quick way (or need the browser)", ttlMs = 30 * DAY, max = 100),
     )
@@ -57,11 +58,18 @@ object Graph {
 
     fun log(area: Area, text: String) { log.add(area, text) }
 
+    /** One more [what] (a failure's label) in today's line of the 7-day tally. */
+    fun tally(what: String) {
+        settings.set("failure_tally", com.streamlink.core.rescue.FailureTally.add(settings.string("failure_tally", "{}"), java.time.LocalDate.now().toString(), what))
+    }
+
     /** The report text the user copies ("What happened?"). */
     fun report(): String {
         val head = listOfNotNull(
             "StreamLink Next build ${BuildConfig.VERSION_CODE} (${BuildConfig.CHANNEL}) on Android ${Build.VERSION.RELEASE}",
             BuildChecks.summary(),
+            com.streamlink.core.rescue.FailureTally.summary(settings.string("failure_tally", "{}"),
+                (0 until com.streamlink.core.rescue.FailureTally.DAYS).map { java.time.LocalDate.now().minusDays(it.toLong()).toString() }),
         )
         return ReportText.render(log.currentPlay(), ZoneId.systemDefault(), head)
     }
@@ -86,6 +94,7 @@ object Facts {
     const val QUICK_READ = "quick_read"
     const val OFFLINE = "offline"
     const val LIST_SHAPE = "list_shape"
+    const val BAD_SOURCE = "bad_source"
 }
 
 /** A [TextSlot] in a file, written whole through a temporary file so a crash never leaves half a document. */

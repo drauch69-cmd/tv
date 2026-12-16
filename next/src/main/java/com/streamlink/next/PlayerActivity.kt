@@ -72,6 +72,13 @@ class PlayerActivity : Activity() {
     private var offline = false
     /** The address this play was opened with (an event's own page): its offline mark is kept under it. */
     private var startUrl = ""
+    /** Phase 3: stalls in the last minute, the last fall behind live, broken secure connections this watch, the stall wait in use. */
+    private val storm = com.streamlink.core.StallStorm()
+    private var behindAt = 0L
+    private var secureFails = 0
+    private var stallWait = STALL_MS
+    private var renewing: Finder? = null
+
     /** The source that was playing when the viewer picked another one (until the picked one shows a picture). */
     private var backTo: Int? = null
     /** Other sites' pages for the same game (from your other lists), best first; [altAt] = the next one to try. */
@@ -234,6 +241,8 @@ class PlayerActivity : Activity() {
         stopAll()
         pageUrl = url
         startUrl = url
+        secureFails = 0
+        behindAt = 0L
         sources = emptyList()
         index = 0
         offline = false
@@ -291,10 +300,34 @@ class PlayerActivity : Activity() {
             status.visibility = View.GONE
             return showNoStream()
         }
-        sources = set.sources
+        // Streams that kept stalling in the last 4 h are tried last.
+        sources = set.sources.sortedBy { Graph.facts.get(Facts.BAD_SOURCE, badKey(it.url)) != null }
+        if (sources.firstOrNull()?.let { Graph.facts.get(Facts.BAD_SOURCE, badKey(it.url)) } != null) Graph.log(Area.PLAY, "Every stream here stalled a lot recently; trying them anyway")
         backups.clear()
         keepGen++
         play(0)
+    }
+
+    /** A stream's key for the "kept stalling" mark: its address without the query (signed parts change each time). */
+    private fun badKey(url: String) = url.substringBefore('?').substringBefore('#')
+
+    /**
+     * A signed address that expired while playing: finds the page's streams again in the hidden browser while the
+     * picture stays, then plays the same stream (same address without its query) on its fresh link.
+     */
+    private fun renewLink() {
+        val old = sources.getOrNull(index)
+        val page = pageUrl
+        Graph.log(Area.PLAY, "Getting a fresh link without leaving the player")
+        renewing?.cancel()
+        renewing = Finder(holder) { set ->
+            renewing = null
+            if (page != pageUrl || isFinishing) return@Finder
+            if (set.sources.isEmpty()) return@Finder effects(brain.on(Event.StepEmpty(now(), "no fresh link on the page"), facts()))
+            val same = set.sources.indexOfFirst { old != null && badKey(it.url) == badKey(old.url) }
+            sources = set.sources
+            play(if (same >= 0) same else 0)
+        }.also { it.find(page) }
     }
 
     /** Re-checks up to three other sources of this page off the main thread; again every 45 s while this page plays. */
@@ -328,6 +361,7 @@ class PlayerActivity : Activity() {
         val src = sources.getOrNull(i) ?: return
         index = i
         releasePlayer()
+        storm.reset()
         pictureSeen = false
         t0 = SystemClock.elapsedRealtime()
         Graph.mode = Mode.Playing
@@ -389,7 +423,16 @@ class PlayerActivity : Activity() {
         override fun onPlaybackStateChanged(state: Int) {
             if (!pictureSeen) return
             when (state) {
-                Player.STATE_BUFFERING -> { main.removeCallbacks(stallCheck); main.postDelayed(stallCheck, STALL_MS) }
+                Player.STATE_BUFFERING -> {
+                    main.removeCallbacks(stallCheck)
+                    if (storm.note(now())) {
+                        sources.getOrNull(index)?.let { Graph.facts.put(Facts.BAD_SOURCE, badKey(it.url), "1") }
+                        return problem(Failure.STALL_STORM, "${storm.count()} stalls within a minute; this stream is tried last for 4 h")
+                    }
+                    // With a ready backup, a server that has slowed down is left after 8 s, not 20.
+                    stallWait = if (readyIndex() != null) READY_STALL_MS else STALL_MS
+                    main.postDelayed(stallCheck, stallWait)
+                }
                 Player.STATE_READY -> {
                     main.removeCallbacks(stallCheck)
                     status.visibility = View.GONE
@@ -413,13 +456,20 @@ class PlayerActivity : Activity() {
                 else -> ErrorGroup.OTHER
             }
             val url = sources.getOrNull(index)?.url ?: ""
+            if (secure) secureFails++
             val f = Failure.of(group, http, secure, tunnelSuspect = false, playing = pictureSeen, signedAddress = StreamUrls.hasQuery(url))
-            problem(f, error.errorCodeName + (if (http != null) " $http" else ""), http)
+            // The 2nd fall behind live within 2 minutes: jumping back again would only repeat it; a backup or another site first.
+            val steps = if (f == Failure.BEHIND_LIVE) {
+                val again = pictureSeen && behindAt > 0 && now() - behindAt < BEHIND_AGAIN_MS
+                behindAt = now()
+                com.streamlink.core.rescue.Ladder.order(f, behindLiveAgain = again)
+            } else null
+            problem(f, error.errorCodeName + (if (http != null) " $http" else ""), http, steps)
         }
     }
 
     private fun onStall() {
-        if (pictureSeen) problem(Failure.STALLED, "no new video for ${STALL_MS / 1000} s")
+        if (pictureSeen) problem(Failure.STALLED, "no new video for ${stallWait / 1000} s")
         else problem(Failure.NO_VIDEO, "no picture after ${FIRST_PICTURE_MS / 1000} s")
     }
 
@@ -431,11 +481,15 @@ class PlayerActivity : Activity() {
         usingStandardNetworking = standard,
         hasNextSource = index + 1 < sources.size,
         hasReadyBackup = readyIndex() != null,
+        signedAddress = StreamUrls.hasQuery(sources.getOrNull(index)?.url ?: ""),
+        canRenew = pictureSeen && renewing == null,
+        networkBlocked = secureFails >= 2,
         hasOtherSite = altAt < alts.size,
         reloadsLeft = true,
     )
 
-    private fun problem(f: Failure, detail: String, http: Int? = null) {
+    private fun problem(f: Failure, detail: String, http: Int? = null, steps: List<RescueStep>? = null) {
+        Graph.tally(f.label)
         // A source the viewer picked over a working one fails before its picture: back to the one that worked.
         val back = backTo
         if (back != null && !pictureSeen) {
@@ -449,7 +503,7 @@ class PlayerActivity : Activity() {
         }
         status.text = "Trying to fix the stream…"
         status.visibility = View.VISIBLE
-        effects(brain.on(Event.Problem(f, now(), detail), facts(http)))
+        effects(brain.on(Event.Problem(f, now(), detail, steps = steps), facts(http)))
     }
 
     private fun effects(list: List<Effect>) {
@@ -478,6 +532,7 @@ class PlayerActivity : Activity() {
                 find(onEmpty = { effects(brain.on(Event.StepEmpty(now(), "the page has no stream now"), facts())) })
             }
             RescueStep.CHROME_ENGINE -> { standard = false; play(index) }
+            RescueStep.RENEW_LINK -> renewLink()
             RescueStep.OTHER_SITE -> {
                 val alt = alts.getOrNull(altAt++)
                 if (alt == null) main.post { effects(brain.on(Event.StepEmpty(now(), "no other site"), facts())) }
@@ -493,9 +548,15 @@ class PlayerActivity : Activity() {
         Graph.mode = Mode.Idle
         if (offline && startUrl.isNotEmpty()) Graph.facts.put(Facts.OFFLINE, startUrl, "1")
         panel.removeAllViews()
-        panel.addView(Ui.text(this, if (offline) "This stream looks offline" else "No working stream", Ui.Type.TITLE))
+        val blocked = secureFails >= 2
+        if (blocked) Graph.log(Area.NET, "The network seems to be blocking the stream servers (${secureFails} broken secure connections)")
+        panel.addView(Ui.text(this, when { blocked -> "The network is blocking this stream"; offline -> "This stream looks offline"; else -> "No working stream" }, Ui.Type.TITLE))
         panel.addView(Ui.text(this,
-            if (offline) "The page's stream servers say the stream is gone or not allowed." else "Nothing on this page played.",
+            when {
+                blocked -> "The stream servers' secure connections keep breaking. Turn on the VPN, then press Try again."
+                offline -> "The page's stream servers say the stream is gone or not allowed."
+                else -> "Nothing on this page played."
+            },
             Ui.Type.BODY, Ui.TEXT2).apply { setPadding(0, Ui.dp(this@PlayerActivity, 8), 0, Ui.dp(this@PlayerActivity, 8)) })
         val tryAgain = Ui.button(this, "Try again", primary = true) { brain.on(Event.Start(now())); find() }
         val buttons = mutableListOf<View>(tryAgain)
@@ -642,6 +703,8 @@ class PlayerActivity : Activity() {
     private fun stopAll() {
         finder?.cancel()
         finder = null
+        renewing?.cancel()
+        renewing = null
         releasePlayer()
         main.removeCallbacksAndMessages(null)
     }
@@ -655,5 +718,7 @@ class PlayerActivity : Activity() {
         const val EXTRA_ALT_LABELS = "alt_labels"
         const val FIRST_PICTURE_MS = 30_000L
         const val STALL_MS = 20_000L
+        const val READY_STALL_MS = 8_000L
+        const val BEHIND_AGAIN_MS = 120_000L
     }
 }
