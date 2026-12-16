@@ -78,7 +78,7 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
         Net.executor.execute {
             val items = try {
                 val c = Net.open(feedUrl).apply {
-                    setRequestProperty("Referer", url)
+                    setRequestProperty("Referer", this@ListReader.url)
                     setRequestProperty("Accept", "application/json,*/*")
                 }
                 val text = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
