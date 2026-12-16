@@ -59,6 +59,13 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
     <div id="listMsg" class="msg"></div>
   </div>
 
+  <h2>Favourite teams</h2>
+  <div class="card">
+    <div class="msg">When a favourite team is playing live, its game leads the TV's home screen. Teams come from today's and the next days' games.</div>
+    <div id="teamSports" class="row"></div>
+    <div id="teams"></div>
+  </div>
+
   <h2>Sport photos</h2>
   <div class="card">
     <div class="msg">One photo per sport for the big featured game on the TV's home screen. Tap the spot that should stay in view: the dashed box shows what the TV keeps. The game text sits on the left, over a dark fade. Photos stay on the TV.</div>
@@ -164,6 +171,7 @@ async function refresh() {
     drawFacts(j.facts);
     drawSwitches(j.switches || {});
     drawChecks(j.checks || []);
+    loadTeams();
     refreshLists();
     loadPhotos();
     $('build').textContent = 'Build ' + j.build + (j.update ? ' · ' + j.update : '');
@@ -416,5 +424,36 @@ async function update() { await api('update', {method: 'POST'}); setTimeout(refr
 $('newSports').innerHTML = chips('', [], 'toggleNew');
 hello();
 setInterval(() => { if ($('main').style.display === 'block') refreshLists(); }, 5000);
+
+// Favourite teams: pick a sport, tap teams to star them (favourites first).
+let teamData = null, teamSport = '';
+async function loadTeams() {
+  try { teamData = await (await api('teams')).json(); drawTeams(); } catch (e) {}
+}
+function drawTeams() {
+  if (!teamData) return;
+  const sports = teamData.sports.filter(s => s.teams.length);
+  if (!sports.some(s => s.league === teamSport)) teamSport = (sports.find(s => s.teams.some(t => t.fav)) || sports[0] || {}).league || '';
+  const row = $('teamSports'); row.textContent = '';
+  for (const s of sports) {
+    const n = s.teams.filter(t => t.fav).length;
+    const b = document.createElement('button');
+    b.className = 'chip' + (s.league === teamSport ? ' on' : '');
+    b.textContent = s.name + (n ? ' (' + n + ')' : '');
+    b.onclick = () => { teamSport = s.league; drawTeams(); };
+    row.appendChild(b);
+  }
+  const box = $('teams'); box.textContent = '';
+  if (!sports.length) { const m = document.createElement('div'); m.className = 'msg'; m.textContent = 'No games in view yet.'; box.appendChild(m); return; }
+  const s = sports.find(x => x.league === teamSport);
+  const list = s.teams.slice().sort((a, b) => (b.fav - a.fav));
+  for (const t of list) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (t.fav ? ' on' : '');
+    b.textContent = (t.fav ? '★ ' : '') + t.name;
+    b.onclick = async () => { try { teamData = await post('teams/fav', {key: t.key, on: !t.fav}); drawTeams(); } catch (e) {} };
+    box.appendChild(b);
+  }
+}
 </script>
 </body></html>

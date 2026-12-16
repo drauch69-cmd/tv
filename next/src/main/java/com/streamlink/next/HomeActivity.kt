@@ -141,17 +141,18 @@ class HomeActivity : Activity() {
         val cached = inputs.cached
         val games = inputs.games
         val focusedFeatured = currentFocus?.tag == "featured"
+        val favs = FavTeams.all()
         Net.executor.execute {
             val now = System.currentTimeMillis()
             val m = try { HomeModel.build(lists, cached, games, now, ZoneId.systemDefault()) } catch (e: Exception) {
                 Graph.log(Area.HOME, "Home could not be worked out: ${e.javaClass.simpleName}"); null
             }
-            val pick = m?.let { try { FeaturedPick.choose(it.folders, now, focusedFeatured, FeaturedPick.shared) } catch (_: Exception) { null } }
+            val pick = m?.let { try { FeaturedPick.choose(it.folders, now, focusedFeatured, FeaturedPick.shared, finding = it.finding, favs = favs) } catch (_: Exception) { null } }
             main.post {
                 building = false
                 if (isFinishing || m == null) return@post
                 val look = m.look + "|" + (pick?.folder?.game?.id ?: "") + "|" + (pick?.folder?.game?.let { ScoreText.rowLine(it) } ?: "") +
-                    "|" + lists.joinToString { it.id + it.name + Lists.isReading(it.id) } + "|" + Recent.all().joinToString { it.url } + "|" + waitingForFirstScores()
+                    "|" + lists.joinToString { it.id + it.name + Lists.isReading(it.id) } + "|" + Recent.all().joinToString { it.url } + "|" + waitingForFirstScores() + "|" + FavTeams.version
                 model = m
                 if (look != shownLook) { shownLook = look; draw(m, pick) }
             }
@@ -183,7 +184,7 @@ class HomeActivity : Activity() {
         if (pick != null) body.addView(featured(pick), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 20) })
 
         // Live games (RedZone first while it airs)
-        val live = LiveGames.sample(m.folders, 8, FeaturedPick.shared.ratings.mapValues { it.value.score }, m.finding)
+        val live = LiveGames.sample(m.folders, 8, FeaturedPick.shared.ratings.mapValues { it.value.score }, m.finding, FavTeams.all())
             .filter { it.game.id != pick?.folder?.game?.id }
         if (live.isNotEmpty() || m.redZone != null) {
             section("LIVE GAMES")

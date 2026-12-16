@@ -142,12 +142,13 @@ object LiveGames {
     /**
      * Live games that have at least one stream, by sport (user, 2026-11-19): NFL, college football, NBA, then college
      * basketball; within a sport, most exciting first ([scores]: FeaturedPick ratings by game id, user 2026-11-20),
-     * then earliest start.
+     * then earliest start. A favourite team's game ([favs], Favourites) comes before all others.
      */
-    fun sample(folders: List<SportFolders>, max: Int = 8, scores: Map<String, Double> = emptyMap(), finding: Set<String> = emptySet()): List<GameFolder> =
+    fun sample(folders: List<SportFolders>, max: Int = 8, scores: Map<String, Double> = emptyMap(), finding: Set<String> = emptySet(),
+               favs: Set<String> = emptySet()): List<GameFolder> =
         folders.flatMap { it.games }
             .filter { it.game.state == "in" && HomeFinding.shows(it, finding) }
-            .sortedWith(compareBy<GameFolder>({ leaguePriority(it.game.league) }, { -(scores[it.game.id] ?: 0.0) }, { it.game.startMillis }))
+            .sortedWith(compareBy<GameFolder>({ if (Favourites.has(it.game, favs)) 0 else 1 }, { leaguePriority(it.game.league) }, { -(scores[it.game.id] ?: 0.0) }, { it.game.startMillis }))
             .take(max)
 
     /**

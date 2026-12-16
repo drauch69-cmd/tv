@@ -260,7 +260,8 @@ object FeaturedPick {
      *   overtime game in its final minute takes over from one led by 4 or more.
      * Null when no live game has a stream.
      */
-    fun choose(folders: List<SportFolders>, now: Long, focused: Boolean, state: State, week: Int = nflWeek(now), finding: Set<String> = emptySet()): Pick? {
+    fun choose(folders: List<SportFolders>, now: Long, focused: Boolean, state: State, week: Int = nflWeek(now), finding: Set<String> = emptySet(),
+               favs: Set<String> = emptySet()): Pick? {
         val inGames = folders.flatMap { it.games }.filter { it.game.state == "in" }
         // Games with a stream first; right after start, games still being searched may stand in (HomeFinding).
         val live = inGames.filter { it.streams.isNotEmpty() }.ifEmpty { inGames.filter { HomeFinding.shows(it, finding) } }
@@ -269,8 +270,10 @@ object FeaturedPick {
         if (live.isEmpty()) { state.currentId = null; state.ratings = emptyMap(); return null }
         val all = live.map { it to rate(it.game, now, it.streams.size, week, state.historyOf(it.game.id)) }
         state.ratings = all.associate { it.first.game.id to it.second }
+        // A favourite team's live game leads (Next, Phase 4); the usual rules then choose among those.
+        val pool = all.filter { Favourites.has(it.first.game, favs) }.ifEmpty { all }
         // Football (NFL, college football) always comes before basketball while any football game is live (user, 2026-11-20).
-        val football = all.filter { isFootball(it.first.game.league) }.ifEmpty { all }
+        val football = pool.filter { isFootball(it.first.game.league) }.ifEmpty { pool }
         val top = football.filter { topTier(it.first.game) }
         val rated = top.ifEmpty { football }
             .sortedWith(compareByDescending<Pair<GameFolder, Rating>> { it.second.score }
@@ -283,7 +286,11 @@ object FeaturedPick {
             return Pick(p.first, p.second, reason)
         }
 
-        if (cur == null) return take(best, if (state.currentId == null) "first" else "ended")
+        if (cur == null) return take(best, when {
+            state.currentId == null -> "first"
+            all.any { it.first.game.id == state.currentId } -> "favourite"
+            else -> "ended"
+        })
         if (best === cur) return Pick(cur.first, cur.second, "kept")
         if (focused) return Pick(cur.first, cur.second, "focused")
         val cs = cur.second.score

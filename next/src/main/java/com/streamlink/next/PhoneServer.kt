@@ -213,6 +213,14 @@ object PhoneServer {
                 if (UpdateState.phase == UpdateState.Phase.READY) Updater.install(ctx) else Updater.check(ctx, manual = true)
                 json(out, JSONObject().put("ok", true))
             }
+            r.method == "GET" && api == "teams" -> json(out, FavTeams.json())
+            r.method == "POST" && api == "teams/fav" -> {
+                val b = body(r)
+                val key = b.optString("key")
+                if (!Regex("^[a-z]{3}:.{1,60}$").matches(key)) return json(out, JSONObject().put("error", "That isn't a team"), 400)
+                FavTeams.set(key, b.optBoolean("on"))
+                json(out, FavTeams.json())
+            }
             r.method == "GET" && api == "photos" -> send(out, 200, "application/json", SportPhotos.json())
             r.method == "GET" && api == "photo" -> {
                 val bytes = SportPhotos.bytes(param(r.query, "league"))
