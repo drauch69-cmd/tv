@@ -63,7 +63,9 @@ class HomeActivity : Activity() {
         updateLine = Ui.text(ctx, "", Ui.Type.META, Ui.WARN).apply { setPadding(0, Ui.dp(ctx, 16), 0, 0) }
         root.addView(updateLine)
         updateButton = Ui.button(ctx, "Check for updates") {
-            if (UpdateState.phase == UpdateState.Phase.READY) Updater.install(ctx) else Updater.check(ctx, manual = true)
+            if (UpdateState.phase != UpdateState.Phase.READY) Updater.check(ctx, manual = true)
+            else if (Updater.canInstall(ctx)) Updater.install(ctx)
+            else allowInstalls()
         }
         val report = Ui.button(ctx, "What happened?", primary = false) { startActivity(Intent(ctx, ReportActivity::class.java)) }
         root.addView(Ui.row(ctx, 16, report, updateButton).apply { setPadding(0, Ui.dp(ctx, 16), 0, 0) })
@@ -136,9 +138,20 @@ class HomeActivity : Activity() {
         }
     }
 
+    /** Android asks once whether this app may install apps; without it, Install can only explain. */
+    private fun allowInstalls() {
+        Updater.install(this) // writes the explanation shown under the button
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            android.widget.Toast.makeText(this, "Use Settings → Apps → Security & restrictions → Unknown sources", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun drawUpdate() {
         updateLine.text = when (UpdateState.phase) {
-            UpdateState.Phase.READY -> "Build ${UpdateState.build} is ready. Press Install to update."
+            UpdateState.Phase.READY -> if (Updater.canInstall(this)) "Build ${UpdateState.build} is ready. Press Install to update."
+                else "Build ${UpdateState.build} is ready. Press Install, then allow this app to install apps, then come back and press Install again."
             UpdateState.Phase.DOWNLOADING -> "Downloading build ${UpdateState.build}… ${UpdateState.percent.coerceAtLeast(0)}%"
             UpdateState.Phase.INSTALLING -> "Installing build ${UpdateState.build}…"
             UpdateState.Phase.NONE -> UpdateState.message

@@ -254,6 +254,8 @@ object Updater {
         if (UpdateState.phase != UpdateState.Phase.READY || file == null || !file.exists()) return false
         if (!canInstall(app)) {
             Graph.log(Area.UPDATE, "not allowed to install apps yet (Settings -> Apps -> Security & restrictions -> Unknown sources -> StreamLink)")
+            UpdateState.message = "First allow this app to install apps: Settings → Apps → Security & restrictions → Unknown sources. Then press Install again."
+            changed()
             return false
         }
         val build = UpdateState.build
