@@ -3,6 +3,7 @@ package com.streamlink.next
 import android.content.Context
 import android.content.Intent
 import com.streamlink.core.HostCheck
+import com.streamlink.core.SportPhotoRules
 import com.streamlink.core.UpdateState
 import com.streamlink.core.log.Area
 import com.streamlink.core.log.Redact
@@ -15,6 +16,7 @@ import java.io.OutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.net.URLDecoder
 import java.security.SecureRandom
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -64,7 +66,7 @@ object PhoneServer {
 
     fun address(): String? = Net.localIp()?.let { ip -> if (port == 0) null else "http://$ip:$port" }
 
-    private class Req(val method: String, val path: String, val headers: Map<String, String>, val bytes: ByteArray) {
+    private class Req(val method: String, val path: String, val query: String, val headers: Map<String, String>, val bytes: ByteArray) {
         val body: String get() = String(bytes, Charsets.UTF_8)
     }
 
@@ -103,7 +105,13 @@ object PhoneServer {
         }.toMap()
         val len = headers["content-length"]?.toIntOrNull() ?: 0
         val path = first[1].substringBefore('?')
-        if (len > (if (path == "/api/v1/import" || path == "/api/v1/restore") MAX_IMPORT else MAX_BODY)) return null
+        val query = first[1].substringAfter('?', "")
+        val limit = when (path) {
+            "/api/v1/import", "/api/v1/restore" -> MAX_IMPORT
+            "/api/v1/photo/upload" -> SportPhotoRules.MAX_BYTES
+            else -> MAX_BODY
+        }
+        if (len > limit) return null
         val body = ByteArray(len)
         var got = 0
         while (got < len) {
@@ -111,7 +119,7 @@ object PhoneServer {
             if (n < 0) break
             got += n
         }
-        return Req(first[0], path, headers, if (got == len) body else body.copyOf(got))
+        return Req(first[0], path, query, headers, if (got == len) body else body.copyOf(got))
     }
 
     private fun route(ctx: Context, r: Req, out: OutputStream) {
@@ -205,6 +213,34 @@ object PhoneServer {
                 if (UpdateState.phase == UpdateState.Phase.READY) Updater.install(ctx) else Updater.check(ctx, manual = true)
                 json(out, JSONObject().put("ok", true))
             }
+            r.method == "GET" && api == "photos" -> send(out, 200, "application/json", SportPhotos.json())
+            r.method == "GET" && api == "photo" -> {
+                val bytes = SportPhotos.bytes(param(r.query, "league"))
+                if (bytes == null) send(out, 404, "text/plain", "No photo")
+                else sendBytes(out, 200, if (bytes.isNotEmpty() && bytes[0] == 0x89.toByte()) "image/png" else "image/jpeg", bytes)
+            }
+            r.method == "POST" && api == "photo/upload" -> {
+                val err = SportPhotos.save(param(r.query, "league"), r.bytes)
+                if (err == null) json(out, JSONObject().put("ok", true)) else json(out, JSONObject().put("error", err), 400)
+            }
+            r.method == "POST" && api == "photo/focus" -> {
+                val b = body(r)
+                val x = SportPhotoRules.focus(b.optString("x"))
+                val y = SportPhotoRules.focus(b.optString("y"))
+                if (x != null && y != null && SportPhotos.setFocus(b.optString("league"), x, y)) json(out, JSONObject().put("ok", true))
+                else json(out, JSONObject().put("error", "No photo for that sport"), 400)
+            }
+            r.method == "POST" && api == "photo/fade" -> {
+                val b = body(r)
+                val w = SportPhotoRules.focus(b.optString("w"))
+                val d = SportPhotoRules.focus(b.optString("d"))
+                if (w != null && d != null && SportPhotos.setFade(b.optString("league"), w, d)) json(out, JSONObject().put("ok", true))
+                else json(out, JSONObject().put("error", "That isn't a sport"), 400)
+            }
+            r.method == "POST" && api == "photo/remove" -> {
+                if (SportPhotos.remove(body(r).optString("league"))) json(out, JSONObject().put("ok", true))
+                else json(out, JSONObject().put("error", "No photo"), 404)
+            }
             else -> send(out, 404, "text/plain", "Not found")
         }
     }
@@ -248,6 +284,11 @@ object PhoneServer {
 
     private fun body(r: Req): JSONObject = try { JSONObject(r.body.ifBlank { "{}" }) } catch (_: Exception) { JSONObject() }
 
+    /** One value from a URL query ("league=nfl"); empty when missing. */
+    private fun param(query: String, name: String): String =
+        query.split('&').firstOrNull { it.substringBefore('=') == name }
+            ?.substringAfter('=', "")?.let { URLDecoder.decode(it, "UTF-8") } ?: ""
+
     private fun state(): JSONObject {
         val facts = JSONArray()
         val all = Graph.facts.all()
@@ -268,8 +309,9 @@ object PhoneServer {
 
     private fun json(out: OutputStream, o: JSONObject, code: Int = 200) = send(out, code, "application/json", o.toString())
 
-    private fun send(out: OutputStream, code: Int, type: String, text: String) {
-        val bytes = text.toByteArray(Charsets.UTF_8)
+    private fun send(out: OutputStream, code: Int, type: String, text: String) = sendBytes(out, code, type, text.toByteArray(Charsets.UTF_8))
+
+    private fun sendBytes(out: OutputStream, code: Int, type: String, bytes: ByteArray) {
         val status = when (code) { 200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"; 409 -> "Conflict"; else -> "Error" }
         val head = "HTTP/1.1 $code $status\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\n" +
             "Cache-Control: no-store\r\nConnection: close\r\n\r\n"

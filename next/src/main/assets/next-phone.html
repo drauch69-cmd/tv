@@ -15,6 +15,21 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
 .fact button{margin:0;padding:8px 12px;min-height:40px}
 #pair{display:none}
 .chip{padding:6px 10px;min-height:36px;font-size:14px;margin:6px 6px 0 0;font-weight:500}.chip.on{background:var(--accent);color:var(--bg)}
+.photo-row{border-top:1px solid var(--line);padding:12px 0}.photo-row:first-child{border-top:0}
+.pic{position:relative;border-radius:10px;overflow:hidden;background:#0B0E12;touch-action:manipulation;cursor:crosshair;margin-top:8px}
+.pic img{display:block;width:100%;height:auto}
+.dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.6);pointer-events:none}
+.frame{position:absolute;border:2px dashed rgba(255,255,255,.85);box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none}
+.prev{position:relative;width:100%;aspect-ratio:3.3/1;border-radius:10px;overflow:hidden;background:#14181E;margin-top:8px}
+.prev img{position:absolute;max-width:none}
+.prev .fade{position:absolute;inset:0}
+.prev .mock{position:absolute;inset:0;padding:1.1em 0 0 1.4em;color:#E8EDF3;font-weight:700;pointer-events:none;line-height:1.25}
+.prev .mock .live{display:inline-block;background:#E5484D;color:#fff;border-radius:.3em;padding:.05em .35em;font-size:.55em;margin-right:.6em}
+.prev .mock .sp{font-size:.6em;font-weight:500;opacity:.85}
+.prev .mock .tm{display:flex;width:9em;justify-content:space-between;margin-top:.3em}
+.sl{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:8px}
+.sl span{width:110px;flex:none}
+.sl input{flex:1;padding:0;border:0;background:none;min-height:32px}
 </style></head><body>
 <h1>StreamLink Next</h1>
 
@@ -42,6 +57,13 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
     <div id="newSports" class="row"></div>
     <div class="row"><button onclick="addList()">Add list</button></div>
     <div id="listMsg" class="msg"></div>
+  </div>
+
+  <h2>Sport photos</h2>
+  <div class="card">
+    <div class="msg">One photo per sport for the big featured game on the TV's home screen. Tap the spot that should stay in view: the dashed box shows what the TV keeps. The game text sits on the left, over a dark fade. Photos stay on the TV.</div>
+    <div id="photos"></div>
+    <div id="photoMsg" class="msg"></div>
   </div>
 
   <h2>Backups</h2>
@@ -143,6 +165,7 @@ async function refresh() {
     drawSwitches(j.switches || {});
     drawChecks(j.checks || []);
     refreshLists();
+    loadPhotos();
     $('build').textContent = 'Build ' + j.build + (j.update ? ' · ' + j.update : '');
     $('upd').textContent = j.updateReady ? 'Install update on TV' : 'Check for updates';
   } catch (e) {}
@@ -231,6 +254,157 @@ async function importBackup() {
     $('importMsg').innerHTML = '<span class="ok">' + esc(j.message || 'Done.') + '</span>';
     if (j.lists) drawLists(j);
   } catch (e) { $('importMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+}
+// Sport photos. The TV sends each photo through the PIN-checked API, so the page fetches it as a blob (an <img> can't send the PIN).
+let photoAspect = 3.3, photoUrls = {};
+function clamp01(v) { return Math.min(Math.max(v, 0), 1); }
+function fadeCss(w, d) {
+  const k = 3.5 - 2.9 * d, n = 13, stops = [];
+  w = Math.min(Math.max(w, 0.1), 1);
+  for (let i = 0; i < n; i++) {
+    const t = (i / (n - 1)) / w, a = t >= 1 ? 0 : Math.pow(1 - t, k);
+    stops.push('rgba(20,24,30,' + a.toFixed(3) + ') ' + (i * 100 / (n - 1)).toFixed(1) + '%');
+  }
+  return 'linear-gradient(to right,' + stops.join(',') + ')';
+}
+function sliderRow(label, val) {
+  const r = document.createElement('label'); r.className = 'sl';
+  const t = document.createElement('span'); t.textContent = label;
+  const i = document.createElement('input'); i.type = 'range'; i.min = '0'; i.max = '100'; i.value = String(Math.round(val * 100));
+  r.append(t, i);
+  return {row: r, input: i};
+}
+async function photoUrl(league, at) {
+  const key = league + ':' + at;
+  if (!photoUrls[key]) {
+    const r = await api('photo?league=' + league);
+    if (!r.ok) return '';
+    photoUrls[key] = URL.createObjectURL(await r.blob());
+  }
+  return photoUrls[key];
+}
+// Shrinks a picked photo to 1600 px on its long side (JPEG) so the upload stays small.
+function shrink(file) {
+  return new Promise((ok, fail) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const s = Math.min(1, 1600 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => b ? ok(b) : fail(), 'image/jpeg', 0.85);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); fail(); };
+    im.src = url;
+  });
+}
+function photoRow(p) {
+  const d = document.createElement('div'); d.className = 'photo-row';
+  const hd = document.createElement('div');
+  const name = document.createElement('b'); name.textContent = p.name;
+  hd.appendChild(name);
+  d.appendChild(hd);
+  const row = document.createElement('div'); row.className = 'row';
+  const pick = document.createElement('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true;
+  const choose = document.createElement('button'); choose.textContent = p.has ? 'Change photo' : 'Choose photo';
+  choose.onclick = () => pick.click();
+  pick.onchange = async () => {
+    const f = pick.files && pick.files[0]; if (!f) return;
+    $('photoMsg').textContent = 'Sending…';
+    try {
+      const b = await shrink(f);
+      const j = await (await api('photo/upload?league=' + p.league, {method: 'POST', headers: {'Content-Type': 'image/jpeg'}, body: b})).json();
+      $('photoMsg').innerHTML = j.error ? '<span class="warn">' + esc(j.error) + '</span>' : '<span class="ok">Saved: now tap the spot to keep in view.</span>';
+      if (!j.error) loadPhotos();
+    } catch (e) { $('photoMsg').innerHTML = '<span class="warn">Couldn\'t send that photo.</span>'; }
+  };
+  row.append(choose, pick);
+  if (p.has) {
+    const rm = document.createElement('button'); rm.textContent = 'Remove';
+    rm.onclick = async () => {
+      if (!confirm('Remove the ' + p.name + ' photo?')) return;
+      await post('photo/remove', {league: p.league}); loadPhotos();
+    };
+    row.appendChild(rm);
+  }
+  d.appendChild(row);
+  if (p.has) d.appendChild(photoEditor(p));
+  return d;
+}
+// The tap-to-focus picture, the card preview and the fade sliders for one sport that has a photo.
+function photoEditor(p) {
+  const wrap = document.createElement('div');
+  let x = p.x, y = p.y, fw = p.fw, fd = p.fd;
+  const box = document.createElement('div'); box.className = 'pic';
+  const img = document.createElement('img'); img.alt = '';
+  const fr = document.createElement('div'); fr.className = 'frame';
+  const dot = document.createElement('div'); dot.className = 'dot';
+  box.append(img, fr, dot);
+  const note = document.createElement('div'); note.className = 'msg'; note.textContent = 'How it looks on the TV:';
+  const pv = document.createElement('div'); pv.className = 'prev';
+  const pim = document.createElement('img'); pim.alt = '';
+  const fade = document.createElement('div'); fade.className = 'fade';
+  const mock = document.createElement('div'); mock.className = 'mock';
+  mock.innerHTML = '<div><span class="live">LIVE</span><span class="sp"></span></div>' +
+    '<div class="tm"><span>Home team</span><span>24</span></div><div class="tm"><span>Away team</span><span>7</span></div>';
+  mock.querySelector('.sp').textContent = p.name;
+  pv.append(pim, fade, mock);
+  const sw = sliderRow('Fade width', (fw - 0.1) / 0.9), sd = sliderRow('Fade darkness', fd);
+
+  // Places the focus dot and the dashed frame (what the TV keeps), and redraws the preview.
+  function layout() {
+    dot.style.left = (x * 100) + '%'; dot.style.top = (y * 100) + '%';
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    if (iw && ih) {
+      // Same rule as the TV: cover the card, the tapped spot as central as the edges allow.
+      let cw, ch;
+      if (iw / ih > photoAspect) { ch = 1; cw = (ih * photoAspect) / iw; } else { cw = 1; ch = (iw / photoAspect) / ih; }
+      const fx = Math.min(Math.max(x - cw / 2, 0), 1 - cw), fy = Math.min(Math.max(y - ch / 2, 0), 1 - ch);
+      fr.style.left = (fx * 100) + '%'; fr.style.top = (fy * 100) + '%';
+      fr.style.width = (cw * 100) + '%'; fr.style.height = (ch * 100) + '%';
+    }
+    pv.style.aspectRatio = photoAspect + ' / 1';
+    fade.style.background = fadeCss(fw, fd);
+    const W = pv.clientWidth, H = W / photoAspect;
+    mock.style.fontSize = (H * 26 / 260).toFixed(1) + 'px';   // the TV's sizes: a 260 dp card, 26 sp team names
+    if (W && iw && ih) {
+      const s = Math.max(W / iw, H / ih), sw2 = iw * s, sh = ih * s;
+      const left = Math.min(Math.max(W / 2 - x * sw2, W - sw2), 0), top = Math.min(Math.max(H / 2 - y * sh, H - sh), 0);
+      pim.style.width = sw2 + 'px'; pim.style.height = sh + 'px'; pim.style.left = left + 'px'; pim.style.top = top + 'px';
+    }
+  }
+  img.onload = layout;
+  photoUrl(p.league, p.at).then(u => { if (u) { img.src = u; pim.src = u; } }).catch(() => {});
+
+  box.onclick = e => {
+    const r = img.getBoundingClientRect();
+    x = clamp01((e.clientX - r.left) / r.width); y = clamp01((e.clientY - r.top) / r.height);
+    layout();
+    savePhoto('photo/focus', {league: p.league, x: Number(x.toFixed(3)), y: Number(y.toFixed(3))});
+  };
+  sw.input.oninput = sd.input.oninput = () => { fw = 0.1 + 0.9 * (sw.input.value / 100); fd = sd.input.value / 100; layout(); };
+  sw.input.onchange = sd.input.onchange = () => savePhoto('photo/fade', {league: p.league, w: Number(fw.toFixed(3)), d: Number(fd.toFixed(3))});
+
+  wrap.append(box, note, pv, sw.row, sd.row);
+  return wrap;
+}
+async function savePhoto(path, body) {
+  $('photoMsg').textContent = 'Saving…';
+  try {
+    const j = await post(path, body);
+    $('photoMsg').innerHTML = j.error ? '<span class="warn">' + esc(j.error) + '</span>' : '<span class="ok">Saved</span>';
+  } catch (e) { $('photoMsg').innerHTML = '<span class="warn">Not saved.</span>'; }
+}
+async function loadPhotos() {
+  try {
+    const j = await (await api('photos')).json();
+    if (j.aspect > 1.5 && j.aspect < 8) photoAspect = j.aspect;
+    // Forget picture links for photos that were replaced or removed.
+    const keep = (j.photos || []).filter(p => p.has).map(p => p.league + ':' + p.at);
+    Object.keys(photoUrls).forEach(k => { if (!keep.includes(k)) { URL.revokeObjectURL(photoUrls[k]); delete photoUrls[k]; } });
+    $('photos').innerHTML = '';
+    (j.photos || []).forEach(p => $('photos').appendChild(photoRow(p)));
+  } catch (e) {}
 }
 const SWITCH_TEXT = {demo: 'Demo games: made-up live games to try the home screen (until the app restarts)', head_start: 'Head start: find a game\'s stream while its card is focused', debug_inspect: 'Remote inspection of the hidden browser (for debugging; after a restart)'};
 function drawSwitches(s) {
