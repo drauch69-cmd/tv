@@ -27,6 +27,11 @@ object Ui {
     val LIVE = Color.parseColor("#D93A40")
     val WARN = Color.parseColor("#FFC66B")
     val OK = Color.parseColor("#8EE3B5")
+    /** From Sports' look: the featured card's base, live text, the trailing team, the neutral badge. */
+    val FADE = Color.parseColor("#14181E")
+    val LIVE_TEXT = Color.parseColor("#FF8A8E")
+    val TEXT_DIM = Color.parseColor("#C4CAD3")
+    val BADGE = Color.parseColor("#2E3A4D")
 
     enum class Type(val sp: Float, val bold: Boolean) { DISPLAY(28f, true), TITLE(20f, true), BODY(16f, false), LABEL(14f, true), META(14f, false) }
 
@@ -96,4 +101,30 @@ object Ui {
             })
         }
     }
+
+    /** A small upper-case badge ("LIVE" on red, else neutral). */
+    fun badge(ctx: Context, label: String, live: Boolean): TextView = text(ctx, label.uppercase(), Type.LABEL, Color.WHITE).apply {
+        background = shape(ctx, if (live) LIVE else BADGE, null, 5)
+        setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3))
+        gravity = Gravity.CENTER
+    }
+
+    /** The round accent button of the featured card ("Watch"); focused = white ring. */
+    fun pill(ctx: Context, label: String, onClick: () -> Unit): TextView = text(ctx, label, Type.BODY, BG).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(ctx, 22), dp(ctx, 10), dp(ctx, 24), dp(ctx, 10))
+        isFocusable = true
+        isClickable = true
+        background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), shape(ctx, ACCENT, Color.WHITE, 99))
+            addState(intArrayOf(), shape(ctx, ACCENT, null, 99))
+        }
+        setOnClickListener { onClick() }
+    }
+
+    /** Laid over a featured card's photo: the card colour at the left edge fading out ([width], [dark] from the phone page). */
+    fun photoFade(width: Float = com.streamlink.core.PhotoFade.DEFAULT_WIDTH, dark: Float = com.streamlink.core.PhotoFade.DEFAULT_DARK): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            com.streamlink.core.PhotoFade.alphas(width, dark).map { (it shl 24) or (FADE and 0xFFFFFF) }.toIntArray())
 }

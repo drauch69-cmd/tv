@@ -61,6 +61,7 @@ object Watch {
         Recent.add(open(url), title.ifBlank { com.streamlink.core.UrlText.host(url) })
         ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
             .putExtra(PlayerActivity.EXTRA_URL, open(url))
+            .putExtra(PlayerActivity.EXTRA_TITLE, title)
             .putExtra(PlayerActivity.EXTRA_ALT_URLS, alts.map { open(it.first) }.toTypedArray())
             .putExtra(PlayerActivity.EXTRA_ALT_LABELS, alts.map { it.second }.toTypedArray()))
     }

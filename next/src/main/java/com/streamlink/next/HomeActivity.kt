@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -261,39 +262,91 @@ class HomeActivity : Activity() {
         target?.requestFocus()
     }
 
+    /**
+     * The featured card, as in Sports (user, 2026-12-16: "looking more similar to how it previously was"): the sport's
+     * photo fills the card behind the text, placed by its focus point, with a dark fade from the left edge; LIVE,
+     * league and network, the clock (with the flame when heating up), both teams with logo and big score, and a round
+     * Watch button that holds the focus.
+     */
     private fun featured(pick: FeaturedPick.Pick): View {
         val ctx = this
         val gf = pick.folder
         val g = gf.game
-        val card = Ui.tile(ctx, vertical = true) { Watch.game(ctx, gf, "Picked the featured game") }
-        card.tag = "featured"
-        warmOnFocus(card, Watch.bestUrl(gf))
-        val p = Ui.dp(ctx, 28)
-        card.setPadding(p, Ui.dp(ctx, 24), p, Ui.dp(ctx, 24))
-        val why = pick.rating.why.take(2).joinToString(" · ")
-        card.addView(Ui.text(ctx, "FEATURED · " + Sports.label(g.league).uppercase() + if (why.isNotEmpty()) " · " + why.uppercase() else "", Ui.Type.LABEL, Ui.LIVE))
-        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        fun team(s: com.streamlink.core.TeamSide): LinearLayout = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            val img = ImageView(ctx)
-            val px = Ui.dp(ctx, 72)
-            addView(img, LinearLayout.LayoutParams(px, px))
-            Logos.show(img, s.logo, px)
-            addView(Ui.text(ctx, (s.rank?.let { "#$it " } ?: "") + s.shortName.ifBlank { s.displayName }, Ui.Type.BODY).apply { gravity = Gravity.CENTER })
-            if (s.record.isNotBlank()) addView(Ui.text(ctx, s.record, Ui.Type.META, Ui.TEXT2))
+        val h = Ui.dp(ctx, FEAT_H)
+        val card = android.widget.FrameLayout(ctx).apply {
+            background = GradientDrawable().apply { cornerRadius = Ui.dp(ctx, 16).toFloat(); setColor(Ui.FADE) }
+            clipToOutline = true
         }
-        row.addView(team(g.away), LinearLayout.LayoutParams(0, -2, 1f))
-        val mid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        mid.addView(Ui.text(ctx, "${ScoreText.points(g.away)}  –  ${ScoreText.points(g.home)}", Ui.Type.DISPLAY).apply { textSize = 44f })
-        mid.addView(Ui.text(ctx, ScoreText.status(g) ?: "", Ui.Type.BODY, Ui.LIVE))
-        row.addView(mid, LinearLayout.LayoutParams(0, -2, 1.2f))
-        row.addView(team(g.home), LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 12) })
+        val photo = ImageView(ctx).apply { scaleType = ImageView.ScaleType.MATRIX }
+        card.addView(photo, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val fade = View(ctx)
+        card.addView(fade, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val col = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(ctx, 28), Ui.dp(ctx, 22), Ui.dp(ctx, 28), Ui.dp(ctx, 22))
+        }
+        val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        if (g.state == "in") top.addView(Ui.badge(ctx, "LIVE", live = true))
+        top.addView(Ui.text(ctx, Sports.label(g.league) + if (g.broadcast.isBlank()) "" else "  ·  ${g.broadcast.trim()}", Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 },
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 10) })
+        val clock = (if (FeaturedPick.heating(pick.rating)) "${FeaturedPick.FLAME} " else "") + (ScoreText.status(g) ?: "")
+        top.addView(Ui.text(ctx, clock, Ui.Type.LABEL, if (g.state == "in") Ui.LIVE_TEXT else Ui.TEXT2).apply { maxLines = 1 },
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 14) })
+        col.addView(top)
+        val away = g.away.score.toIntOrNull() ?: 0
+        val home = g.home.score.toIntOrNull() ?: 0
+        fun teamLine(t: com.streamlink.core.TeamSide, leading: Boolean): View = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val img = ImageView(ctx)
+            val px = Ui.dp(ctx, 42)
+            addView(img, LinearLayout.LayoutParams(px, px))
+            Logos.show(img, t.logo, px)
+            val c = if (leading) Ui.TEXT else Ui.TEXT_DIM
+            addView(Ui.text(ctx, (t.rank?.let { "#$it " } ?: "") + t.shortName.ifBlank { t.displayName }, Ui.Type.TITLE, c).apply {
+                textSize = 26f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(Ui.dp(ctx, 340), -2).apply { marginStart = Ui.dp(ctx, 14) })
+            if (g.state != "pre") addView(Ui.text(ctx, ScoreText.points(t), Ui.Type.DISPLAY, c).apply { textSize = 30f },
+                LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 26) })
+        }
+        col.addView(teamLine(g.away, away >= home), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 12) })
+        col.addView(teamLine(g.home, home >= away), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 8) })
+        col.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
+        val bottom = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val watch = Ui.pill(ctx, if (gf.streams.isEmpty()) "Finding streams…" else "▶  Watch") { Watch.game(ctx, gf, "Picked the featured game") }
+        watch.tag = "featured"
+        warmOnFocus(watch, Watch.bestUrl(gf))
+        bottom.addView(watch)
         val best = gf.streams.firstOrNull()
-        card.addView(Ui.text(ctx, "Press OK to watch" + (best?.let { " · from ${it.listName}" } ?: "") + " · " + SportsText.streamsText(gf.streams.size),
-            Ui.Type.META, Ui.TEXT2).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(ctx, 12), 0, 0) }, LinearLayout.LayoutParams(-1, -2))
-        return card
+        bottom.addView(Ui.text(ctx, (best?.let { "from ${it.listName} · " } ?: "") + SportsText.streamsText(gf.streams.size), Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 },
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 18) })
+        col.addView(bottom)
+        card.addView(col, android.widget.FrameLayout.LayoutParams(-1, -1))
+        loadPhoto(g.league, photo, fade, h)
+        return android.widget.FrameLayout(ctx).apply { addView(card, android.widget.FrameLayout.LayoutParams(-1, h)) }
+    }
+
+    /** The sport's photo (from the phone page) behind the featured card, placed by its focus point; the fade as set there. */
+    private fun loadPhoto(league: String, photo: ImageView, fade: View, h: Int) {
+        val (fw, fd) = SportPhotos.fade(league)
+        fade.background = Ui.photoFade(fw, fd)
+        if (!SportPhotos.has(league)) return
+        val w = resources.displayMetrics.widthPixels - Ui.dp(this, 96)
+        SportPhotos.cardAspect = w.toFloat() / h
+        Net.executor.execute {
+            val b = try { SportPhotos.bitmap(league, w, h) } catch (_: Throwable) { null } ?: return@execute
+            val (fx, fy) = SportPhotos.focus(league)
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                photo.setImageBitmap(b)
+                fun place() {
+                    if (photo.width <= 0) return
+                    val p = com.streamlink.core.PhotoFrame.place(b.width, b.height, photo.width, photo.height, fx, fy)
+                    photo.imageMatrix = android.graphics.Matrix().apply { setScale(p.scale, p.scale); postTranslate(p.dx, p.dy) }
+                }
+                if (photo.width > 0) place() else photo.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
+            }
+        }
     }
 
     private fun redZone(rz: HomeFeed.Entry): View {
@@ -425,4 +478,6 @@ class HomeActivity : Activity() {
         // The bar shows the update button only when one is ready; checking lives in Options.
         updateButton.visibility = if (UpdateState.phase == UpdateState.Phase.READY) View.VISIBLE else View.GONE
     }
+
+    companion object { const val FEAT_H = 260 }
 }

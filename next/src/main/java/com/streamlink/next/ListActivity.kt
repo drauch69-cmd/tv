@@ -141,8 +141,9 @@ class ListActivity : Activity() {
         // A row with no address of its own goes as it is: the finder opens the list page and clicks the row.
         val url = item.url
         Graph.log(com.streamlink.core.log.Area.PLAY, "Picked an event from a list")
-        Recent.add(url, ListText.displayTitle(item))
-        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url))
+        val title = ListText.displayTitle(item)
+        Recent.add(url, title)
+        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url).putExtra(PlayerActivity.EXTRA_TITLE, title))
     }
 
     private fun wrap() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)

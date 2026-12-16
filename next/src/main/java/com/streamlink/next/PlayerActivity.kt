@@ -60,7 +60,15 @@ class PlayerActivity : Activity() {
     private lateinit var view: PlayerView
     private lateinit var holder: FrameLayout
     private lateinit var status: TextView
-    private lateinit var bar: LinearLayout
+    private lateinit var bar: FrameLayout
+    private lateinit var buttons: LinearLayout
+    private lateinit var barBadge: TextView
+    private lateinit var barSub: TextView
+    private lateinit var barTitle: TextView
+    private var title = ""
+    private lateinit var tilesBox: LinearLayout
+    private var tilesAt = 0L
+    private var tilesShown: com.streamlink.core.TileSet? = null
     private lateinit var panel: LinearLayout
 
     private var pageUrl = ""
@@ -117,19 +125,7 @@ class PlayerActivity : Activity() {
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         status = Ui.text(ctx, "", Ui.Type.TITLE).apply { gravity = Gravity.CENTER; setShadowLayer(8f, 0f, 0f, Color.BLACK) }
         root.addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-        bar = Ui.row(ctx, 16,
-            Ui.button(ctx, "Play / Pause") { playPause() },
-            Ui.button(ctx, "Go live") { goLive() },
-            Ui.button(ctx, "Sources") { pickSource() },
-            Ui.button(ctx, "Audio & quality") { pickTracks() },
-            Ui.button(ctx, "What happened?") { startActivity(Intent(ctx, ReportActivity::class.java)) },
-        ).apply {
-            visibility = View.GONE
-            val p = Ui.dp(ctx, 32)
-            setPadding(p, p, p, p)
-            setBackgroundColor(Color.argb(170, 0, 0, 0))
-        }
-        root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        buildBar(root)
         pill = Ui.text(ctx, "", Ui.Type.LABEL).apply {
             visibility = View.GONE
             val p = Ui.dp(ctx, 10)
@@ -247,6 +243,7 @@ class PlayerActivity : Activity() {
     private fun start(i: Intent) {
         val url = i.getStringExtra(EXTRA_URL) ?: return finish()
         stopAll()
+        title = i.getStringExtra(EXTRA_TITLE).orEmpty()
         pageUrl = url
         startUrl = url
         secureFails = 0
@@ -797,11 +794,113 @@ class PlayerActivity : Activity() {
         showBar()
     }
 
+    /** The bottom bar in Sports' look: a dark fade, a LIVE badge with the site, the game in large type, then the buttons. */
+    private fun buildBar(root: FrameLayout) {
+        val ctx = this
+        bar = FrameLayout(ctx).apply { visibility = View.GONE }
+        bar.addView(View(ctx).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xF50E1116.toInt(), 0x000E1116))
+        }, FrameLayout.LayoutParams(-1, Ui.dp(ctx, 240), Gravity.BOTTOM))
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        barBadge = Ui.badge(ctx, "Live", live = true)
+        barSub = Ui.text(ctx, "", Ui.Type.META, Ui.TEXT_DIM)
+        val meta = Ui.row(ctx, 10, barBadge, barSub).apply { gravity = Gravity.CENTER_VERTICAL }
+        barTitle = Ui.text(ctx, "", Ui.Type.DISPLAY).apply { maxLines = 2; setShadowLayer(6f, 0f, 0f, Color.BLACK) }
+        buttons = Ui.row(ctx, 14,
+            Ui.button(ctx, "Play / Pause", primary = true) { playPause() },
+            Ui.button(ctx, "Go live") { goLive() },
+            Ui.button(ctx, "Sources") { pickSource() },
+            Ui.button(ctx, "Audio & quality") { pickTracks() },
+            Ui.button(ctx, "What happened?") { startActivity(Intent(ctx, ReportActivity::class.java)) },
+        )
+        col.addView(meta)
+        col.addView(barTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 6) })
+        col.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 16) })
+        val side = Ui.dp(ctx, 48)
+        col.setPadding(side, 0, side, Ui.dp(ctx, 32))
+        bar.addView(col, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        tilesBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        bar.addView(tilesBox, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            topMargin = Ui.dp(ctx, 80); marginEnd = Ui.dp(ctx, 32)
+        })
+        root.addView(bar, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    /** Refreshes the bar's words: paused or live, the site and which source, the game. */
+    private fun fillBar() {
+        val p = player
+        val paused = p != null && !p.playWhenReady
+        barBadge.text = if (paused) "PAUSED" else "LIVE"
+        barBadge.background = Ui.badge(this, "", live = !paused).background
+        val host = Uri.parse(pageUrl).host?.removePrefix("www.") ?: ""
+        val which = if (sources.size > 1) "source ${index + 1} of ${sources.size}" else ""
+        barSub.text = listOf(host, which).filter { it.isNotEmpty() }.joinToString("  ·  ")
+        barTitle.text = title.ifBlank { host.ifBlank { "StreamLink" } }
+    }
+
+    // ---- other live games: Sports' corner tiles (up to 6, two columns, "+N more"); picking one switches to it ----
+
+    private fun loadTiles() {
+        tilesAt = now()
+        val inputs = Feed.inputs()
+        val url = startUrl
+        val name = title
+        Net.executor.execute {
+            val found = try {
+                val m = com.streamlink.core.HomeModel.build(inputs.lists, inputs.cached, inputs.games, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+                val cur = com.streamlink.core.GameTiles.current(m.folders, url, name, inputs.games)
+                cur?.let { (league, id) ->
+                    val ratings = com.streamlink.core.FeaturedPick.shared.ratings
+                    com.streamlink.core.GameTiles.pick(m.folders, league, id,
+                        rate = { ratings[it.game.id]?.score },
+                        hot = { com.streamlink.core.FeaturedPick.heating(ratings[it.game.id]) })
+                        ?.let { set -> set to m.folders.first { it.league == league } }
+                }
+            } catch (_: Exception) { null }
+            main.post { if (!isFinishing) showTiles(found) }
+        }
+    }
+
+    private fun showTiles(found: Pair<com.streamlink.core.TileSet, com.streamlink.core.SportFolders>?) {
+        val set = found?.first
+        if (com.streamlink.core.GameTiles.sameLook(tilesShown, set)) return
+        tilesShown = set
+        tilesBox.removeAllViews()
+        if (set == null) return
+        val ctx = this
+        tilesBox.addView(Ui.text(ctx, "OTHER LIVE GAMES", Ui.Type.LABEL, Ui.TEXT_DIM), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = Ui.dp(ctx, 8) })
+        val cells = set.tiles.map { t ->
+            val gf = found.second.games.firstOrNull { it.game.id == t.game.id }
+            val can = gf != null && gf.streams.isNotEmpty()
+            Ui.tile(ctx) {
+                if (can) Watch.game(ctx, gf!!, "Switched game from the player")
+            }.apply {
+                val p = Ui.dp(ctx, 10)
+                setPadding(Ui.dp(ctx, 14), p, Ui.dp(ctx, 14), p)
+                alpha = if (can) 1f else 0.6f
+                val top = com.streamlink.core.GameTiles.scoreLine(t.game) + if (t.hot) "  " + com.streamlink.core.FeaturedPick.FLAME else ""
+                addView(Ui.text(ctx, top, Ui.Type.LABEL).apply { maxLines = 1 })
+                addView(Ui.text(ctx, com.streamlink.core.GameTiles.statusLine(t.game, can), Ui.Type.META, if (can) Ui.ACCENT else Ui.TEXT2).apply { maxLines = 1 })
+            }
+        }.toMutableList<View>()
+        if (set.more > 0) cells.add(Ui.text(ctx, "+${set.more} more", Ui.Type.META, Ui.TEXT2).apply { gravity = Gravity.CENTER })
+        cells.chunked(2).forEach { pair ->
+            val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEachIndexed { i, v ->
+                r.addView(v, LinearLayout.LayoutParams(Ui.dp(ctx, 190), -2).apply { if (i > 0) marginStart = Ui.dp(ctx, 10) })
+            }
+            tilesBox.addView(r, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = Ui.dp(ctx, 10) })
+        }
+    }
+
     private fun showBar() {
         if (panel.visibility == View.VISIBLE) return
         val first = bar.visibility != View.VISIBLE
         bar.visibility = View.VISIBLE
-        if (first) bar.getChildAt(0)?.requestFocus()
+        fillBar()
+        if (first) buttons.getChildAt(0)?.requestFocus()
+        if (now() - tilesAt > 10_000) loadTiles()
         main.removeCallbacks(hideBar)
         main.postDelayed(hideBar, 5_000)
     }
@@ -842,6 +941,7 @@ class PlayerActivity : Activity() {
         const val EXTRA_URL = "url"
         const val EXTRA_ALT_URLS = "alt_urls"
         const val EXTRA_ALT_LABELS = "alt_labels"
+        const val EXTRA_TITLE = "title"
         const val FIRST_PICTURE_MS = 30_000L
         const val STALL_MS = 20_000L
         const val READY_STALL_MS = 8_000L
