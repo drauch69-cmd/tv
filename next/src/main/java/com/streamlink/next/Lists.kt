@@ -205,10 +205,14 @@ object Lists {
         val list = get(id) ?: return next()
         readingId = id
         changed()
-        reader = ListReader(h, recipes) { r -> done(id, r) }.also { it.read(list.url) }
+        val self = arrayOfNulls<ListReader>(1)
+        val rd = ListReader(h, recipes) { r -> done(id, r, self[0]?.landed ?: "") }
+        self[0] = rd
+        reader = rd
+        rd.read(list.url)
     }
 
-    private fun done(id: String, r: ListResult) {
+    private fun done(id: String, r: ListResult, landed: String = "") {
         reader = null
         readingId = null
         val now = System.currentTimeMillis()
@@ -221,6 +225,9 @@ object Lists {
         } else {
             bad.remove(id)
             if (list != null) clearBroken(list.url)
+            // The list page itself now lands on another site (its own redirect, not a followed frame): suggest the move.
+            val to = if (list != null && landed.isNotEmpty()) SiteSuggest.movedTo(list.url, landed) else null
+            if (list != null && to != null) suggestMove(list.url, SiteKey.hostOf(landed) ?: to, now)
         }
         saveBackoff()
         if (ListCachePolicy.shouldSave(r)) {
@@ -237,9 +244,8 @@ object Lists {
     private const val SUGGEST_KEY = "site_suggest"
 
     /**
-     * Suggestions on the phone page: "moved" (a site's address changed; nothing emits these yet, because ListReader
-     * replaces the landed address with the list's own address, so SiteSuggest.movedTo never sees a move) and "broken"
-     * (its lists keep failing).
+     * Suggestions on the phone page: "moved" (the list page now redirects to another site) and "broken" (its lists
+     * keep failing).
      */
     fun suggestions(): List<SiteSuggest.Entry> = SiteSuggest.all(Graph.settings.string(SUGGEST_KEY))
 
@@ -249,6 +255,15 @@ object Lists {
         if (SiteSuggest.all(doc).any { it.site == site }) return
         Graph.settings.set(SUGGEST_KEY, SiteSuggest.put(doc, site, SiteSuggest.BROKEN, "", now))
         Graph.log(Area.LIST, "Site check: $site isn't working (${b.streak} bad reads in a row since ${(now - b.firstAt) / HOUR_MS} h)")
+        changed()
+    }
+
+    private fun suggestMove(url: String, newHost: String, now: Long) {
+        val site = SiteKey.ofUrl(url) ?: return
+        val doc = Graph.settings.string(SUGGEST_KEY)
+        if (SiteSuggest.all(doc).any { it.site == site && it.kind == SiteSuggest.MOVED && it.to == newHost }) return
+        Graph.settings.set(SUGGEST_KEY, SiteSuggest.put(doc, site, SiteSuggest.MOVED, newHost, now))
+        Graph.log(Area.LIST, "Site check: $site now answers on $newHost; suggested on the phone")
         changed()
     }
 

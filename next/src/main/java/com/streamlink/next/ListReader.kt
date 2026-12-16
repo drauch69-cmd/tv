@@ -50,6 +50,9 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
     private var scrolled = false
     private var followed: String? = null
     private var extracting = false
+    /** Where the list page itself ended up after its own redirects (never an embedded frame we followed). */
+    var landed = ""
+        private set
     /** Quick read (download only, scripts stripped): its mode for this read, and in TEST mode what it found. */
     private var quickMode = QuickLogic.Mode.FULL
     private var quickTried = false
@@ -161,6 +164,7 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
         }
         holder.addView(w, ViewGroup.LayoutParams(1280, 720))
         quickWeb = w
+        landed = base
         w.loadDataWithBaseURL(base, QuickLogic.stripScripts(html), "text/html", "utf-8", null)
     }
 
@@ -227,7 +231,9 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?) = false
         }
         w.webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) { if (u != null && u.startsWith("http")) page = u }
+            override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
+                if (u != null && u.startsWith("http")) { page = u; if (followed == null) landed = u }
+            }
             override fun onPageFinished(view: WebView, u: String?) {
                 if (!loaded && !done) {
                     loaded = true
@@ -235,8 +241,10 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
                     main.postDelayed({ poll() }, POLL_MS)
                 }
             }
+            // Another site is blocked (popups, ad redirects), except the list page's own server redirect before it
+            // loads: a site that moved its address (suggested on the phone, never moved by itself).
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                request.isForMainFrame && !PageRules.sameSite(page, request.url.toString())
+                request.isForMainFrame && !PageRules.sameSite(page, request.url.toString()) && !(request.isRedirect && !loaded && followed == null)
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val h = request.url.host
                 val path = (request.url.path ?: "").lowercase()
