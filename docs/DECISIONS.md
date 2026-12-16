@@ -10,6 +10,19 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
+- **Rebuild Phase 4, first pass: the Sports look and extras, built without a TV test** (2026-12-16, user: "don't make
+  those 2 changes but proceed with the greater plan" and asked whether the UI will look like before; on lab). Not made
+  (user): "Save as list" when Play finds nothing on a list page, and counting "no stream found" in the tally. Look as in
+  Sports: featured card 260 dp with the photo over the whole card and a left fade, LIVE badge, league, clock (+ flame),
+  big team lines (trailing team dimmed), "Watch" pill; cards use Sports' dark gradient with an accent ring on focus; small
+  live cards (LIVE badge, flame, team lines, clock, stream count) and the RedZone card as in Sports; player bottom bar
+  with a dark fade, LIVE/PAUSED badge, site and source number, the game's name large, then the buttons; "Other live
+  games" tiles (6 + "+N", same sport, picking one switches) in the bar's top-right corner. Photos: sport photos from the
+  phone (focus point, fade sliders) and city photos from Unsplash (needs the UNSPLASH_ACCESS_KEY Actions secret, now
+  passed to the Next build too; the city photo wins, the sport's fade applies). New: favourite teams (phone page; key =
+  sport + ESPN abbreviation; a favourite's live game leads the card and the Live games row, even over football) and
+  continue watching (the game last played from a game card, still live and played in the last 2 hours, leads the card
+  with "Continue watching"). Excitement ordering, flame and the upset rule were already in the shared rules.
 - **Rebuild Phase 3, first pass: resilience, built without a TV test** (2026-12-16, user: "make those two fixes, and
   proceed to phase 3"; on lab). Fixes from the build 354 report: "Last exit" only for the app's own process ending badly
   (the browser helper's "isolated not needed" exits are normal); the connection pill skips the first ping and needs two

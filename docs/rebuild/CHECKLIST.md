@@ -58,9 +58,9 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| Featured card (photo, logos, score, status), focused on start | ◻ | 2 (look in 4) | Card shows the best live game | ◻ |
-| Excitement ordering + flame ("heating up"), stickiness rules | ◻ | 4 | Card doesn't switch too eagerly; flames on close games | |
-| Underdog "upset" rule (football) | ◻ | 4 | Flame on a big underdog within a score | |
+| Featured card (photo, logos, score, status), focused on start | ◻ | 2 (look in 4) | Card shows the best live game | ◻ (built 2026-12-16, not TV-checked) |
+| Excitement ordering + flame ("heating up"), stickiness rules | ◻ | 4 | Card doesn't switch too eagerly; flames on close games | ◻ (built 2026-12-16, not TV-checked) |
+| Underdog "upset" rule (football) | ◻ | 4 | Flame on a big underdog within a score | ◻ (built 2026-12-16, not TV-checked) |
 | Live games row, RedZone first (2+ NFL live) | ✅ (row), ◻ (RedZone rule, agent's choice) | 2 | RedZone first on Sunday | ◻ |
 | Games show before their streams ("Finding streams…") | ◻ | 2 | Cold start fills home in a few seconds | |
 | Leagues row; Your lists row (replaces the Lists screen) | ✅ | 2 | Tiles open Browse | ◻ |
@@ -69,12 +69,12 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Loading screen on a stale return (scores > 15 min old) | ◻ | 2 | After days away, fresh home | |
 | Home updated quietly while a stream plays | ◻ | 2 | Home current right after Back | |
 | Logos from ESPN, cached | ✅ | 2 | Logos on cards | ◻ |
-| Sport photos (upload, focus point, fade sliders) | ◻ | 4 | Photo framed as on the phone | |
-| City photos (Unsplash), Next photo, credit | ◻ | 4 | Photo of the game's city | |
+| Sport photos (upload, focus point, fade sliders) | ◻ | 4 | Photo framed as on the phone | ◻ (built 2026-12-16, not TV-checked) |
+| City photos (Unsplash), Next photo, credit | ◻ | 4 | Photo of the game's city | ◻ (built 2026-12-16, not TV-checked) |
 | Demo games (phone checkbox) | ◻ | 4 | Made-up games fill home | ◻ |
 | Options sheet (send a link, updates, head start, close, QR) | ◻ | 2 | Sheet opens from the top bar | ◻ (one Options button; update button shows only when ready) |
-| Favourite teams first (new) | — | 4 | Favourite's game leads | |
-| Continue watching from the featured card (new) | — | 4 | One press resumes a live game | |
+| Favourite teams first (new) | — | 4 | Favourite's game leads | ◻ (built 2026-12-16, not TV-checked) |
+| Continue watching from the featured card (new) | — | 4 | One press resumes a live game | ◻ (built 2026-12-16, not TV-checked) |
 
 ## 5. Finding the stream
 
@@ -112,11 +112,11 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Low delay vs smooth; smooth catches up at ≤1.02×; low-delay memory per stream | ◻ | 3 | Steady delay, no drift | ◻ (choice in Audio & quality; no per-stream memory) |
 | Short live playlists: play point inside the list (never seek during the first pieces) | ◻ | 3 | Fewer "fell behind live" | ◻ |
 | Expiring access codes renewed | ◻ | 3 | "Access code expired; getting a fresh address" then plays | ◻ |
-| Player overlay: Play/Pause, Go live, Sources, Games, More | ✅ (old bar) | 1 (Games in 4) | Buttons work with the remote | |
+| Player overlay: Play/Pause, Go live, Sources, Games, More | ✅ (old bar) | 1 (Games in 4) | Buttons work with the remote | ◻ (built 2026-12-16, not TV-checked) |
 | Audio & quality panel | ✅ | 2 | Switch quality | ◻ |
 | Sources panel (playable, this site, other site; uses ready backups) | ✅ | 2 | Pick a source | ◻ |
 | Picked source fails → back to the stream underneath | ◻ | 2 | One Back leaves the player | ◻ |
-| Other live games tiles in the menu (6 + "+N") | ◻ | 4 | Tiles don't crowd the picture | |
+| Other live games tiles in the menu (6 + "+N") | ◻ | 4 | Tiles don't crowd the picture | ◻ (built 2026-12-16, not TV-checked) |
 | Ping pill (shown only when yellow/red in Next) | ✅ | 2 | Pill appears on a bad connection | ◻ |
 | Site's own player (button only; never by itself) | ✅ | 1 | Opens from "Having trouble?" | ◻ |
 | Clean browser player | ✂ merged | — | — | |
