@@ -21,6 +21,7 @@ import com.streamlink.core.ListResult
 import com.streamlink.core.ListStatus
 import com.streamlink.core.MiniJson
 import com.streamlink.core.PageRules
+import com.streamlink.core.QuickLogic
 import com.streamlink.core.UrlText
 import com.streamlink.core.log.Area
 import org.json.JSONObject
@@ -48,6 +49,13 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
     private var scrolled = false
     private var followed: String? = null
     private var extracting = false
+    /** Quick read (download only, scripts stripped): its mode for this read, and in TEST mode what it found. */
+    private var quickMode = QuickLogic.Mode.FULL
+    private var quickTried = false
+    private var quickItems: List<com.streamlink.core.ListItem>? = null
+    private var quickWeb: WebView? = null
+    private var how = "automatic"
+    private val quickTimeout = Runnable { quickOver(null, "no answer in ${QUICK_MS / 1000} s") }
 
     private fun secs() = String.format(Locale.US, "%.1f s", (SystemClock.elapsedRealtime() - t0) / 1000.0)
 
@@ -98,8 +106,103 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
 
     // ---- page ----
 
-    @SuppressLint("SetJavaScriptEnabled")
+    private fun siteKey() = (Uri.parse(url).host ?: "").lowercase().removePrefix("www.")
+
     private fun readPage() {
+        val mode = if (quickTried) QuickLogic.Mode.FULL
+            else QuickLogic.mode(QuickLogic.decode(Graph.facts.get(Facts.QUICK_READ, siteKey())), System.currentTimeMillis())
+        if (mode == QuickLogic.Mode.FULL) return readFull()
+        quickTried = true
+        quickMode = mode
+        readQuick()
+    }
+
+    private fun saveVerdict(quick: Boolean) =
+        Graph.facts.put(Facts.QUICK_READ, siteKey(), QuickLogic.encode(QuickLogic.Verdict(quick, System.currentTimeMillis())))
+
+    /** Downloads the page's HTML (the browser's name and cookies), strips its scripts and reads it in a page that loads nothing but style sheets. */
+    private fun readQuick() {
+        Graph.log(Area.LIST, if (quickMode == QuickLogic.Mode.QUICK) "Loading ${UrlText.host(url)} the quick way" else "Trying the quick way on ${UrlText.host(url)} (then the browser, to compare)")
+        val agent = try { android.webkit.WebSettings.getDefaultUserAgent(holder.context).replace("; wv", "") } catch (_: Exception) { "Mozilla/5.0" }
+        main.postDelayed(quickTimeout, QUICK_MS)
+        val address = url
+        Net.executor.execute {
+            var why = ""
+            val pg = try { download(address, agent) } catch (e: Exception) { why = e.message ?: e.javaClass.simpleName; null }
+            main.post { if (!done && quickWeb == null) { if (pg == null) quickOver(null, why) else loadQuick(pg.first, pg.second) } }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun loadQuick(base: String, html: String) {
+        val w = try { WebView(holder.context) } catch (_: Throwable) { return quickOver(null, "no browser engine") }
+        w.alpha = 0.01f
+        w.settings.javaScriptEnabled = true // for the reader script only; the page's own scripts are gone
+        w.settings.blockNetworkImage = true
+        var finished = false
+        w.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, u: String?) {
+                if (finished || done) return
+                finished = true
+                val script = asset("list-extract.js") ?: return quickOver(null, "reader script missing")
+                view.evaluateJavascript("($script)(${recipeArg(base).first}, null)") { raw ->
+                    if (done || quickWeb !== view) return@evaluateJavascript
+                    val (_, recipe) = recipeArg(base)
+                    val ex = try {
+                        ListParse.extraction(MiniJson.parse(raw ?: "null") as? String ?: "", base, recipe?.takeIf { it.item != null }?.host, zone = recipe?.zone ?: ZoneId.systemDefault())
+                    } catch (_: Exception) { null }
+                    quickOver(ex, "nothing found")
+                }
+            }
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                if ((request.url.path ?: "").lowercase().endsWith(".css")) null else EMPTY()
+        }
+        holder.addView(w, ViewGroup.LayoutParams(1280, 720))
+        quickWeb = w
+        w.loadDataWithBaseURL(base, QuickLogic.stripScripts(html), "text/html", "utf-8", null)
+    }
+
+    /** The quick half ended ([ex] null: it failed for [why]). QUICK: use it, or fall back to the browser. TEST: keep it aside for the comparison. */
+    private fun quickOver(ex: ListParse.Extraction?, why: String) {
+        if (done) return
+        main.removeCallbacks(quickTimeout)
+        quickWeb?.let { w -> try { holder.removeView(w); w.destroy() } catch (_: Throwable) {} }
+        quickWeb = null
+        val items = ex?.result?.items.orEmpty()
+        val usable = items.isNotEmpty() && ex!!.clickRows < items.size
+        if (quickMode == QuickLogic.Mode.QUICK) {
+            if (usable) { how = "automatic, quick way"; return handle(ex) }
+            Graph.log(Area.LIST, "The quick way didn't work on ${UrlText.host(url)} ($why); reading with the browser")
+            saveVerdict(false)
+            quickMode = QuickLogic.Mode.FULL
+        } else {
+            quickItems = if (usable) items else emptyList()
+        }
+        readFull()
+    }
+
+    /** After a TEST read: does the quick way find the same events as the browser? Saves the site's verdict. */
+    private fun judgeQuick(full: List<com.streamlink.core.ListItem>) {
+        val q = quickItems ?: return
+        quickItems = null
+        val host = UrlText.host(url)
+        when {
+            full.isEmpty() && q.isEmpty() -> saveVerdict(false)
+            QuickLogic.matches(full, q) -> { saveVerdict(true); Graph.log(Area.LIST, "The quick way finds the same events on $host; next reads use it") }
+            else -> { saveVerdict(false); Graph.log(Area.LIST, "The quick way misses events on $host (${q.size} vs ${full.size}); the browser stays") }
+        }
+    }
+
+    /** The row recipe argument for list-extract.js on [pageUrl], and the recipe it came from. */
+    private fun recipeArg(pageUrl: String): Pair<String, ListRecipe?> {
+        val recipe = ListRecipe.match(recipes, Uri.parse(pageUrl).host) ?: ListRecipe.match(recipes, Uri.parse(url).host)
+        val rowRecipe = recipe?.takeIf { it.item != null }
+        return (if (rowRecipe != null) JSONObject.quote(rowRecipe.toJson()) else "null") to recipe
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun readFull() {
         Graph.log(Area.LIST, "Loading ${UrlText.host(url)}")
         val w = try { WebView(holder.context) } catch (e: Throwable) {
             return finish(fail("The TV's browser engine isn't available"))
@@ -198,7 +301,8 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
             }
         }
         val now = System.currentTimeMillis()
-        Graph.log(Area.LIST, "Read ${r.items.size} events (${if (r.method.startsWith("recipe")) "recipe" else "automatic"}) in ${secs()}")
+        Graph.log(Area.LIST, "Read ${r.items.size} events (${if (r.method.startsWith("recipe")) "recipe" else how}) in ${secs()}")
+        if (quickMode == QuickLogic.Mode.TEST) judgeQuick(r.items)
         if (ex.debug.isNotEmpty()) Graph.log(Area.LIST, ex.debug.take(300))
         if (r.items.isNotEmpty()) {
             val counts = r.items.groupingBy { ListStatus.byTime(it, now) }.eachCount()
@@ -245,12 +349,52 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
         main.removeCallbacksAndMessages(null)
         web?.let { w -> try { w.stopLoading(); holder.removeView(w); w.destroy() } catch (_: Throwable) {} }
         web = null
+        quickWeb?.let { w -> try { holder.removeView(w); w.destroy() } catch (_: Throwable) {} }
+        quickWeb = null
+    }
+
+    /** The page's HTML ([final address] to text). Off the main thread. Throws with a short reason on anything but a web page. */
+    private fun download(address: String, agent: String): Pair<String, String> {
+        var u = address
+        repeat(5) {
+            val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+            try {
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 6000
+                c.readTimeout = 6000
+                c.setRequestProperty("User-Agent", agent)
+                c.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                c.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+                try { android.webkit.CookieManager.getInstance().getCookie(u) } catch (_: Exception) { null }?.let { c.setRequestProperty("Cookie", it) }
+                val code = c.responseCode
+                if (code in 300..399) {
+                    u = java.net.URL(java.net.URL(u), c.getHeaderField("Location") ?: throw java.io.IOException("redirect without an address")).toString()
+                    return@repeat
+                }
+                if (code != 200) throw java.io.IOException("HTTP $code")
+                val type = (c.contentType ?: "").lowercase()
+                if (!type.contains("html")) throw java.io.IOException("not a web page")
+                val charset = Regex("charset=([\\w-]+)").find(type)?.groupValues?.get(1) ?: "UTF-8"
+                val buf = java.io.ByteArrayOutputStream()
+                c.inputStream.use { ins ->
+                    val tmp = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = ins.read(tmp); if (n < 0) break
+                        buf.write(tmp, 0, n)
+                        if (buf.size() > 3 * 1024 * 1024) throw java.io.IOException("page too large")
+                    }
+                }
+                return u to (try { buf.toString(charset) } catch (_: Exception) { buf.toString("UTF-8") })
+            } finally { c.disconnect() }
+        }
+        throw java.io.IOException("too many redirects")
     }
 
     private fun asset(name: String): String? = try { holder.context.assets.open(name).bufferedReader().use { it.readText() } } catch (_: Exception) { null }
 
     companion object {
         const val TIMEOUT_MS = 25_000L
+        const val QUICK_MS = 10_000L
         const val POLL_MS = 700L
         const val EXPAND_SETTLE_MS = 2_500L
         const val SCROLL_WAIT_MS = 2_500L
