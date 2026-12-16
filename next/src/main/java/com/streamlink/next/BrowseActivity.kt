@@ -71,9 +71,14 @@ class BrowseActivity : Activity() {
     }
 
     private fun build() {
-        val lists = Lists.all()
-        val pairs = lists.map { l -> l to (Lists.cached(l.id)?.result?.items ?: emptyList()) }
-        val games = Scores.games()
+        val inputs = Feed.inputs()
+        val lists = inputs.lists
+        val pairs = lists.map { l -> l to (inputs.cached[l.id]?.result?.items ?: emptyList()) }
+        val games = inputs.games
+        if (league == CHANNELS) {
+            val ch = com.streamlink.core.AlwaysOn.collect(pairs, System.currentTimeMillis(), Ranking.order(lists))
+            return drawChannels(ch)
+        }
         Net.executor.execute {
             val now = System.currentTimeMillis()
             val f = try { GameFolders.build(league, games, pairs, now, ZoneId.systemDefault(), Ranking.order(lists)) } catch (_: Exception) { null }
@@ -119,7 +124,7 @@ class BrowseActivity : Activity() {
         if (f.other.isNotEmpty()) {
             col.addView(Ui.text(ctx, "OTHER", Ui.Type.LABEL, Ui.TEXT2).apply { setPadding(0, Ui.dp(ctx, 28), 0, Ui.dp(ctx, 8)) })
             f.other.forEach { st ->
-                val t = Ui.tile(ctx, vertical = true) { Watch.page(ctx, st.item.url, "Picked an event from ${st.listName}") }
+                val t = Ui.tile(ctx, vertical = true) { Watch.page(ctx, st.item.url, "Picked an event from ${st.listName}", title = ListText.displayTitle(st.item)) }
                 t.tag = "other:" + st.item.url
                 t.addView(Ui.text(ctx, ListText.displayTitle(st.item), Ui.Type.BODY).apply { maxLines = 1 })
                 t.addView(Ui.text(ctx, (ListSections.meta(st.item, now).ifEmpty { "" } + "  ·  " + st.listName).trim(' ', '·'), Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 })
@@ -128,6 +133,27 @@ class BrowseActivity : Activity() {
         }
         val target = keep?.let { k -> all(col).firstOrNull { it.tag == k } } ?: all(col).firstOrNull { it.tag != "allgames" } ?: all(col).firstOrNull()
         target?.requestFocus()
+    }
+
+    /** The 24/7 screen: every always-on channel of any list, best-ranked list first. */
+    private fun drawChannels(ch: List<com.streamlink.core.GameStream>) {
+        val ctx = this
+        val look = ch.joinToString { it.item.url }
+        if (look == shown) return
+        shown = look
+        val keep = currentFocus?.tag as? String
+        col.removeAllViews()
+        col.addView(Ui.text(ctx, "24/7 channels", Ui.Type.DISPLAY))
+        if (ch.isEmpty()) col.addView(Ui.text(ctx, "None of your lists has an always-on channel right now.", Ui.Type.BODY, Ui.TEXT2).apply { setPadding(0, Ui.dp(ctx, 24), 0, 0) })
+        ch.forEach { st ->
+            val t = Ui.tile(ctx) { Watch.page(ctx, st.item.url, "Picked a 24/7 channel from ${st.listName}", title = ListText.displayTitle(st.item)) }
+            t.tag = "ch:" + st.item.url
+            t.addView(Ui.text(ctx, ListText.displayTitle(st.item), Ui.Type.BODY).apply { maxLines = 1 })
+            t.addView(Ui.text(ctx, st.listName, Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 })
+            t.setOnFocusChangeListener { _, has -> if (has) HeadStart.focused(holder, Watch.open(st.item.url)) }
+            col.addView(t, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(ctx, 8) })
+        }
+        (keep?.let { k -> all(col).firstOrNull { it.tag == k } } ?: all(col).firstOrNull())?.requestFocus()
     }
 
     private fun all(v: View): List<View> {
@@ -140,5 +166,8 @@ class BrowseActivity : Activity() {
         return out
     }
 
-    companion object { const val EXTRA_LEAGUE = "league" }
+    companion object {
+        const val EXTRA_LEAGUE = "league"
+        const val CHANNELS = "247"
+    }
 }

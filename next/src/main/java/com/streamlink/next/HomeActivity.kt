@@ -135,9 +135,10 @@ class HomeActivity : Activity() {
     private fun rebuild() {
         if (building) return
         building = true
-        val lists = Lists.all()
-        val cached = lists.mapNotNull { l -> Lists.cached(l.id)?.let { l.id to it } }.toMap()
-        val games = Scores.games()
+        val inputs = Feed.inputs()
+        val lists = inputs.lists
+        val cached = inputs.cached
+        val games = inputs.games
         val focusedFeatured = currentFocus?.tag == "featured"
         Net.executor.execute {
             val now = System.currentTimeMillis()
@@ -149,7 +150,7 @@ class HomeActivity : Activity() {
                 building = false
                 if (isFinishing || m == null) return@post
                 val look = m.look + "|" + (pick?.folder?.game?.id ?: "") + "|" + (pick?.folder?.game?.let { ScoreText.rowLine(it) } ?: "") +
-                    "|" + lists.joinToString { it.id + it.name + Lists.isReading(it.id) }
+                    "|" + lists.joinToString { it.id + it.name + Lists.isReading(it.id) } + "|" + Recent.all().joinToString { it.url } + "|" + waitingForFirstScores()
                 model = m
                 if (look != shownLook) { shownLook = look; draw(m, pick) }
             }
@@ -167,6 +168,14 @@ class HomeActivity : Activity() {
             body.addView(Ui.text(ctx, "Add your first list on the phone page (Your lists), or send a single link.", Ui.Type.BODY, Ui.TEXT2).apply {
                 setPadding(0, Ui.dp(ctx, 24), 0, 0)
             })
+            return
+        }
+        // Loading: lists exist but nothing to show yet (first start, no saved scores): wait up to 15 s.
+        if (waitingForFirstScores() && live(m) == 0) {
+            body.addView(Ui.text(ctx, "Getting today's games…", Ui.Type.TITLE, Ui.TEXT2).apply {
+                gravity = Gravity.CENTER; setPadding(0, Ui.dp(ctx, 96), 0, 0)
+            }, LinearLayout.LayoutParams(-1, -2))
+            main.postDelayed({ rebuild() }, 2_000)
             return
         }
         // Featured card
@@ -189,9 +198,11 @@ class HomeActivity : Activity() {
 
         // Leagues: only sports some list is tagged with
         val leagues = m.folders.filter { (m.taggedCounts[it.league] ?: 0) > 0 }
+        var leagueRow: LinearLayout? = null
         if (leagues.isNotEmpty()) {
             section("LEAGUES")
             val (scroll, row) = GameTile.row(ctx)
+            leagueRow = row
             leagues.forEach { f ->
                 val t = Ui.tile(ctx) { startActivity(Intent(ctx, BrowseActivity::class.java).putExtra(BrowseActivity.EXTRA_LEAGUE, f.league)) }
                 t.tag = "league:" + f.league
@@ -200,6 +211,17 @@ class HomeActivity : Activity() {
                 row.addView(t, LinearLayout.LayoutParams(Ui.dp(ctx, 260), -1).apply { marginEnd = Ui.dp(ctx, 16) })
             }
             body.addView(scroll)
+        }
+
+        // 24/7 channels (always-on events of any list)
+        if (m.alwaysOnCount > 0) {
+            if (leagues.isEmpty()) section("LEAGUES")
+            val t = Ui.tile(ctx) { startActivity(Intent(ctx, BrowseActivity::class.java).putExtra(BrowseActivity.EXTRA_LEAGUE, BrowseActivity.CHANNELS)) }
+            t.tag = "league:247"
+            t.addView(Ui.text(ctx, "24/7", Ui.Type.TITLE))
+            t.addView(Ui.text(ctx, SportsText.alwaysOnLine(m.alwaysOnCount), Ui.Type.META, Ui.TEXT2).apply { maxLines = 2 })
+            val row = leagueRow ?: GameTile.row(ctx).also { body.addView(it.first) }.second
+            row.addView(t, LinearLayout.LayoutParams(Ui.dp(ctx, 260), -1).apply { marginEnd = Ui.dp(ctx, 16) })
         }
 
         // Your lists
@@ -219,6 +241,21 @@ class HomeActivity : Activity() {
             row.addView(t, LinearLayout.LayoutParams(Ui.dp(ctx, 240), -2).apply { marginEnd = Ui.dp(ctx, 16) })
         }
         body.addView(scroll)
+
+        // Recent plays
+        val recent = Recent.all()
+        if (recent.isNotEmpty()) {
+            section("RECENT")
+            val (rs, rr) = GameTile.row(ctx)
+            recent.forEach { p ->
+                val t = Ui.tile(ctx) { Watch.page(ctx, p.url, "Picked a recent play", title = p.title) }
+                t.tag = "recent:" + p.url
+                t.addView(Ui.text(ctx, p.title, Ui.Type.BODY).apply { maxLines = 1 })
+                t.addView(Ui.text(ctx, com.streamlink.core.ListText.ago(p.at, System.currentTimeMillis()), Ui.Type.META, Ui.TEXT2).apply { maxLines = 1 })
+                rr.addView(t, LinearLayout.LayoutParams(Ui.dp(ctx, 240), -2).apply { marginEnd = Ui.dp(ctx, 16) })
+            }
+            body.addView(rs)
+        }
 
         val target = keep?.let { findTag(body, it) } ?: if (send.visibility != View.VISIBLE && currentFocus == null) firstFocusable(body) else null
         target?.requestFocus()
@@ -274,6 +311,14 @@ class HomeActivity : Activity() {
     private fun warmOnFocus(v: View, url: String?) {
         v.setOnFocusChangeListener { _, has -> if (has) HeadStart.focused(holder, url) }
     }
+
+    private val createdAt = System.currentTimeMillis()
+
+    /** First start: lists exist but no scores have arrived yet (none saved). The wait is capped at 15 s. */
+    private fun waitingForFirstScores(): Boolean =
+        Lists.all().isNotEmpty() && Scores.todayAt == 0L && System.currentTimeMillis() - createdAt < 15_000
+
+    private fun live(m: HomeModel) = m.folders.sumOf { f -> f.games.count { it.game.state == "in" } }
 
     private fun section(label: String) {
         body.addView(Ui.text(this, label, Ui.Type.LABEL, Ui.TEXT2).apply { setPadding(0, Ui.dp(this@HomeActivity, 28), 0, Ui.dp(this@HomeActivity, 8)) })

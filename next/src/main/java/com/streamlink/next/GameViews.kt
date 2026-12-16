@@ -16,11 +16,50 @@ import com.streamlink.core.TeamSide
 import com.streamlink.core.log.Area
 import java.time.ZoneId
 
+/** What the home and Browse work from: the saved lists, what they read, and the games (plus the demo games when on). */
+object Feed {
+    data class Inputs(val lists: List<com.streamlink.core.SavedList>, val cached: Map<String, com.streamlink.core.CachedList>, val games: List<com.streamlink.core.Game>)
+
+    fun inputs(now: Long = System.currentTimeMillis()): Inputs {
+        var lists = Lists.all()
+        val cached = lists.mapNotNull { l -> Lists.cached(l.id)?.let { l.id to it } }.toMap().toMutableMap()
+        var games = Scores.games()
+        if (com.streamlink.core.DemoGames.on) {
+            val demo = com.streamlink.core.DemoGames.games(now)
+            games = games + demo
+            lists = lists + com.streamlink.core.DemoGames.list()
+            cached[com.streamlink.core.DemoGames.LIST_ID] = com.streamlink.core.DemoGames.cached(demo, now)
+        }
+        return Inputs(lists, cached, games)
+    }
+}
+
+/** The last few things played, newest first (home's Recent row). */
+object Recent {
+    data class Play(val url: String, val title: String, val at: Long)
+    private const val MAX = 4
+
+    fun all(): List<Play> = try {
+        val a = org.json.JSONArray(Graph.settings.string("recent", "[]"))
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Play(it.optString("url"), it.optString("title"), it.optLong("at")) } }
+            .filter { it.url.isNotEmpty() }
+    } catch (_: Exception) { emptyList() }
+
+    fun add(url: String, title: String) {
+        if (url.startsWith("https://demo.invalid/")) return
+        val next = (listOf(Play(url, title, System.currentTimeMillis())) + all().filter { it.url != url }).take(MAX)
+        val a = org.json.JSONArray()
+        next.forEach { a.put(org.json.JSONObject().put("url", it.url).put("title", it.title).put("at", it.at)) }
+        Graph.settings.set("recent", a.toString())
+    }
+}
+
 /** Shared pieces for drawing games and starting a watch (home, Browse). */
 object Watch {
     /** Plays a page. Rows with no address of their own open their list page for now (replaying the click comes later). */
-    fun page(ctx: Context, url: String, why: String, alts: List<Pair<String, String>> = emptyList()) {
+    fun page(ctx: Context, url: String, why: String, alts: List<Pair<String, String>> = emptyList(), title: String = "") {
         Graph.log(Area.PLAY, why)
+        Recent.add(open(url), title.ifBlank { com.streamlink.core.UrlText.host(url) })
         ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
             .putExtra(PlayerActivity.EXTRA_URL, open(url))
             .putExtra(PlayerActivity.EXTRA_ALT_URLS, alts.map { open(it.first) }.toTypedArray())
@@ -34,7 +73,7 @@ object Watch {
         val s = GamePick.best(gf.streams) ?: return
         val alts = gf.streams.filter { it !== s }.distinctBy { open(it.item.url) }.filter { open(it.item.url) != open(s.item.url) }
             .map { it.item.url to it.listName }
-        page(ctx, s.item.url, "$why: ${SportsText.matchup(gf.game)} from ${s.listName}", alts)
+        page(ctx, s.item.url, "$why: ${SportsText.matchup(gf.game)} from ${s.listName}", alts, SportsText.matchup(gf.game))
     }
 
     /** The page a game would play (for the head start). */

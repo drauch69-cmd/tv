@@ -39,6 +39,8 @@ object Lists {
     private const val MAX_RECIPES = 256 * 1024
 
     fun onChange(l: () -> Unit) { listeners.add(l) }
+    /** Something the screens draw from changed outside the lists (the demo games): redraw. */
+    fun poke() = changed()
     fun offChange(l: () -> Unit) { listeners.remove(l) }
     private fun changed() = main.post { listeners.forEach { runCatching { it() } } }
 

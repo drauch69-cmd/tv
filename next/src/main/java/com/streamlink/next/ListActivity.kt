@@ -138,6 +138,7 @@ class ListActivity : Activity() {
         // A row with no address of its own: open its list page for now (replaying the click comes later).
         val url = if (ClickRef.isClickUrl(item.url)) ClickRef.pagePart(item.url) else item.url
         Graph.log(com.streamlink.core.log.Area.PLAY, "Picked an event from a list")
+        Recent.add(url, ListText.displayTitle(item))
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url))
     }
 

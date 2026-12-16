@@ -30,7 +30,7 @@ object PhoneServer {
     private const val MAX_BODY = 64 * 1024
     private const val MAX_IMPORT = 60 * 1024 * 1024
     /** Switches the phone page may set, with their defaults. */
-    private val SWITCHES = mapOf("head_start" to true, "debug_inspect" to false)
+    private val SWITCHES = mapOf("head_start" to true, "debug_inspect" to false, "demo" to false)
     private val pool = Executors.newFixedThreadPool(3)
     @Volatile var port = 0
         private set
@@ -131,6 +131,7 @@ object PhoneServer {
                 val url = body(r).optString("url").trim()
                 if (!url.startsWith("http://") && !url.startsWith("https://")) return json(out, JSONObject().put("error", "That isn't a web address."), 400)
                 Graph.log(Area.PHONE, "Phone sent a link")
+                Recent.add(url, com.streamlink.core.UrlText.host(url))
                 ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     .putExtra(PlayerActivity.EXTRA_URL, url))
@@ -170,7 +171,9 @@ object PhoneServer {
                 val b = body(r)
                 val key = b.optString("key")
                 if (key !in SWITCHES) return json(out, JSONObject().put("error", "unknown setting"), 400)
-                Graph.settings.set(key, b.optBoolean("on"))
+                // Demo games last until the app restarts (never saved).
+                if (key == "demo") { com.streamlink.core.DemoGames.on = b.optBoolean("on"); Lists.poke() }
+                else Graph.settings.set(key, b.optBoolean("on"))
                 Graph.log(Area.PHONE, "Phone set $key " + if (b.optBoolean("on")) "on" else "off")
                 json(out, state())
             }
@@ -233,7 +236,9 @@ object PhoneServer {
             .put("update", UpdateState.message)
             .put("updateReady", UpdateState.phase == UpdateState.Phase.READY)
             .put("facts", facts)
-            .put("switches", JSONObject().apply { SWITCHES.forEach { (k, d) -> put(k, Graph.settings.bool(k, d)) } })
+            .put("switches", JSONObject().apply {
+                SWITCHES.forEach { (k, d) -> put(k, if (k == "demo") com.streamlink.core.DemoGames.on else Graph.settings.bool(k, d)) }
+            })
     }
 
     private fun json(out: OutputStream, o: JSONObject, code: Int = 200) = send(out, code, "application/json", o.toString())
