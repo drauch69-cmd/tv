@@ -78,6 +78,11 @@ class PlayerActivity : Activity() {
     private var secureFails = 0
     private var stallWait = STALL_MS
     private var renewing: Finder? = null
+    /** Live delay: the viewer's choice (setting "smooth_live", default smooth), dropped to smooth for this watch when low delay runs dry. */
+    private var smoothForced = false
+    private var dryStalls = ArrayList<Long>()
+    private var windowChecked = false
+    private fun smoothNow() = smoothForced || Graph.settings.bool("smooth_live", true)
     /** The playlist and the video pieces, watched apart (one per play), and which piece problems were already handled. */
     private val loads = com.streamlink.core.rescue.LoadWatch()
     private var loadHandled = HashSet<String>()
@@ -246,6 +251,8 @@ class PlayerActivity : Activity() {
         startUrl = url
         secureFails = 0
         behindAt = 0L
+        smoothForced = false
+        dryStalls.clear()
         sources = emptyList()
         index = 0
         offline = false
@@ -388,7 +395,16 @@ class PlayerActivity : Activity() {
                 path.endsWith(".m3u8") || src.url.contains("m3u8", true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
                 path.endsWith(".mpd") -> setMimeType(MimeTypes.APPLICATION_MPD)
             }
+            // Live delay: smooth (~20 s behind, catches up at up to 1.02x) or low delay; on a short live playlist the
+            // play point is set up front to stay clear of its oldest and newest pieces (LiveWindow; a seek broke starts).
+            val offset = com.streamlink.core.LiveWindow.offsetFor(src.url, smoothNow()) ?: (if (smoothNow()) SMOOTH_MS else C.TIME_UNSET)
+            setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
+                .setTargetOffsetMs(offset)
+                .setMinPlaybackSpeed(0.97f)
+                .setMaxPlaybackSpeed(if (smoothNow()) 1.02f else 1.03f)
+                .build())
         }.build()
+        windowChecked = false
         p.setMediaItem(item)
         p.playWhenReady = true
         p.prepare()
@@ -443,7 +459,34 @@ class PlayerActivity : Activity() {
         }
     }
 
+    /** The first live playlist after each start: remember its length, and restart once if the play point is unsafe. */
+    private fun checkWindow() {
+        if (windowChecked) return
+        val p = player ?: return
+        val m = p.currentManifest as? androidx.media3.exoplayer.hls.HlsManifest ?: return
+        val list = m.mediaPlaylist
+        if (!list.hasEndTag && list.durationUs > 0 && list.targetDurationUs > 0 && p.isCurrentMediaItemLive) {
+            windowChecked = true
+            val url = sources.getOrNull(index)?.url
+            val windowMs = list.durationUs / 1000
+            val pieceMs = list.targetDurationUs / 1000
+            com.streamlink.core.LiveWindow.remember(url, windowMs, pieceMs)
+            val current = p.currentLiveOffset
+            if (current == C.TIME_UNSET) return
+            val want = if (smoothNow()) SMOOTH_MS else 3 * pieceMs
+            val fixed = com.streamlink.core.LiveWindow.correctedOffsetMs(windowMs, pieceMs, current, want) ?: return
+            if (loadHandled.add("window")) {
+                Graph.log(Area.PLAY, "Short live playlist (${windowMs / 1000} s); restarting ${fixed / 1000} s behind live so pieces aren't deleted under the player")
+                val keep = loadHandled.toSet()
+                play(index)
+                loadHandled.addAll(keep)
+            }
+        }
+    }
+
     private inner class Listen : Player.Listener {
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { checkWindow() }
+
         override fun onRenderedFirstFrame() {
             status.visibility = View.GONE
             main.removeCallbacks(stallCheck)
@@ -467,6 +510,17 @@ class PlayerActivity : Activity() {
                     if (storm.note(now())) {
                         sources.getOrNull(index)?.let { Graph.facts.put(Facts.BAD_SOURCE, badKey(it.url), "1") }
                         return problem(Failure.STALL_STORM, "${storm.count()} stalls within a minute; this stream is tried last for 4 h")
+                    }
+                    // Low delay keeps running dry (2 stalls in 3 min): smooth delay for the rest of this watch.
+                    if (!smoothNow()) {
+                        val t = now()
+                        dryStalls.removeAll { t - it > 180_000L }
+                        dryStalls.add(t)
+                        if (dryStalls.size >= 2) {
+                            smoothForced = true
+                            Graph.log(Area.PLAY, "Low delay ran out of video twice; switching to the smooth delay")
+                            return play(index)
+                        }
                     }
                     // With a ready backup, a server that has slowed down is left after 8 s, not 20.
                     stallWait = if (readyIndex() != null) READY_STALL_MS else STALL_MS
@@ -673,6 +727,8 @@ class PlayerActivity : Activity() {
                 choices.add(Choice("Sound: $name$ch", C.TRACK_TYPE_AUDIO, g, i, g.isTrackSelected(i)))
             }
         }
+        val live = p.isCurrentMediaItemLive
+        if (live) choices.add(Choice(if (smoothNow()) "Live delay: smooth, about 20 s behind (switch to low delay)" else "Live delay: low delay (switch to smooth)", DELAY_CHOICE, null, -1, false))
         if (choices.isEmpty()) {
             status.text = "This stream has only one quality and one sound track"
             status.visibility = View.VISIBLE
@@ -685,6 +741,14 @@ class PlayerActivity : Activity() {
 
     private fun choose(c: Choice) {
         val p = player ?: return
+        if (c.type == DELAY_CHOICE) {
+            val smooth = !smoothNow()
+            Graph.settings.set("smooth_live", smooth)
+            smoothForced = false
+            dryStalls.clear()
+            Graph.log(Area.PLAY, "Viewer set the live delay to " + if (smooth) "smooth" else "low delay")
+            return play(index)
+        }
         val params = p.trackSelectionParameters.buildUpon()
         if (c.group == null) params.clearOverridesOfType(c.type)
         else params.setOverrideForType(TrackSelectionOverride(c.group.mediaTrackGroup, c.track))
@@ -780,6 +844,8 @@ class PlayerActivity : Activity() {
         const val FIRST_PICTURE_MS = 30_000L
         const val STALL_MS = 20_000L
         const val READY_STALL_MS = 8_000L
+        const val SMOOTH_MS = 20_000L
+        private const val DELAY_CHOICE = -100
         const val BEHIND_AGAIN_MS = 120_000L
     }
 }
