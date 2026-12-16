@@ -102,6 +102,10 @@ jobs:
           }
           cp next/build/outputs/apk/release/next-release.apk StreamLink-Next.apk
 
+      - name: Say so when Next did not build
+        if: steps.next.outcome == 'failure'
+        run: echo "::warning title=StreamLink Next did not build::See the 'Build StreamLink Next' step"
+
       - uses: actions/upload-artifact@v4
         if: steps.next.outcome == 'success' && env.STREAMLINK_CHANNEL != 'lab'
         with:
