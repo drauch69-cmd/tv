@@ -9,7 +9,9 @@ Keep this file current when a mechanism changes (same commit).
 Playback pipeline:
 
 1. **Input.** `LinkServer` (port 8080 or 8081, same Wi-Fi only) receives a link from the phone page, or the user picks
-   a stream-list item read by `IndexReader`.
+   a stream-list item read by `IndexReader`. Every request must be addressed to the TV by a local name or number
+   (`HostCheck.isLocal`: IP, localhost, single-label or .local/.lan/... names), which stops DNS-rebinding pages that the
+   Origin check alone let through; refusals log "Phone page: refused a request addressed to ...".
 2. **Find.** `StreamSniffer` loads the page in a hidden, muted WebView, presses the page's start button
    (`assets/player-start.js`), taps the player (NUDGE_JS: the biggest video or frame, lazy/off-screen frames scrolled
    into view, or a player box before its frame exists; tapped every nudge, max 6), blocks popups and redirects, and
@@ -517,6 +519,12 @@ Home featured card: the photo covers the whole card (260 dp tall, about 3.3:1 on
   Stall storms (2026-11-22): `stormCheck` on each playing stall feeds `StallStorm` (4 in 60 s, reset per address) -> marks
   the source/page bad (`AutoSwitch.markBad`, 4 h, also honoured by `isDead`) and runs READY_BACKUP, then OTHER_SITE, else a
   toast. `strikeTakebackCheck`: buffered stalls after a tunneling retry undo that strike.
+  Tunneling blame (2026-12-15, lab): `Failure.TUNNEL_AUDIO` only when `tunnelSuspect` (tunneling on); other audio output
+  errors (5000s) are `DECODER`. Its order is NO_TUNNEL + `Rescue.TAIL`, and NO_TUNNEL is skipped when tunneling was not
+  in use, so a lasting audio error can't loop on "play without tunneling" (it used to rebuild the player forever).
+  Smooth live delay catches up at up to 1.02x (was capped at 1.0, so every stall added to the delay for good); a line
+  "Live delay now: Ns behind live, speed X" is logged once a minute while live. The player holds a Wi-Fi lock
+  (`WAKE_MODE_NETWORK`). `UnwrapDataSource.close()` always closes its network source, also after a failed open.
   Server slowdowns (2026-11-22): `quickStallCheck` (8 s, playing, no piece bytes, `BackupRecovery` SWITCH_FAST) switches to
   the ready backup early; `stallCheck` before the picture with the playlist answering and 0 piece bytes uses
   `Rescue.PIECES_FAILING` (other site before reload). `videoNotArriving()` (<1.5 s buffered) suppresses the tunneling
@@ -551,7 +559,7 @@ Home featured card: the photo covers the whole card (260 dp tall, about 3.3:1 on
   Origin, Accept-Language, the three low-detail `sec-ch-ua*` hints and a cross-site Sec-Fetch set if the capture had
   one (`NetHeaders.forOtherHost`); Cookie, Authorization and every other captured header stay with the playlist host.
   The `NetRoute` (kept while the source address stays the same) holds the playlist engine and a per-host engine for piece
-  hosts. Pieces read with a 30 s read timeout (connect stays 15 s so a dead host fails before the 20 s stall check);
+  hosts. Pieces read with a 10 s read timeout (longest wait for the next bytes, so a hung piece fails and is retried before the 20 s stall check reloads the page; it was 30 s), connect stays 15 s;
   playlists 15/15. A stall check that finds piece bytes arrived in the last 8 s waits 10 s and looks again (max 3 times,
   line "No picture after 20s, but a video piece is still arriving (N bytes so far); waiting a little longer"): recover
   only when no bytes come.

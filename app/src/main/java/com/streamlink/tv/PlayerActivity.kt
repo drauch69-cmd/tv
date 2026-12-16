@@ -456,6 +456,8 @@ class PlayerActivity : Activity() {
             .setLoadControl(loadControl)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource).setLoadErrorHandlingPolicy(NoRetryOnBrokenTls()))
             .build()
+        // Keep the Wi-Fi at full power while playing (a Wi-Fi lock; released when the player pauses or is released).
+        try { p.setWakeMode(C.WAKE_MODE_NETWORK) } catch (e: Exception) { Report.log("Wi-Fi lock not available: ${e.javaClass.simpleName}") }
         player = p
         playerView.player = p
         qualityOptions = emptyList()
@@ -472,13 +474,14 @@ class PlayerActivity : Activity() {
             val fit = LiveWindow.offsetFor(src.url, smoothLive)
             liveFitUsed = fit != null
             if (smoothLive) {
-                // Play ~20s behind live (a few seconds more than usual) so there's room to buffer, and never speed up to catch up
-                // (that drains the cushion); only slow down imperceptibly to rebuild it.
+                // Play ~20s behind live (a few seconds more than usual) so there's room to buffer; slow down imperceptibly
+                // to rebuild the cushion. Catch up only gently (2%, unnoticeable): at 1.0 every stall added its full length
+                // to the delay for good, which on short relay playlists ended in "fell behind live" and a source switch.
                 setLiveConfiguration(
                     MediaItem.LiveConfiguration.Builder()
                         .setTargetOffsetMs(fit ?: 20_000)
                         .setMinPlaybackSpeed(0.97f)
-                        .setMaxPlaybackSpeed(1.0f)
+                        .setMaxPlaybackSpeed(1.02f)
                         .build()
                 )
             } else if (fit != null) {
@@ -1387,7 +1390,11 @@ class PlayerActivity : Activity() {
                 p.seekToDefaultPosition(); liveSpotCheck = true; p.prepare()
                 return true
             }
-            RescueStep.NO_TUNNEL -> { go(); retryWithoutTunneling(error?.errorCodeName ?: why); return true }
+            // Only when tunneling was really in use: otherwise playing again "without it" is the same play (an endless loop).
+            RescueStep.NO_TUNNEL -> {
+                if (!tunneling || tunnelOffThisRun) return false
+                go(); retryWithoutTunneling(error?.errorCodeName ?: why); return true
+            }
             RescueStep.REASK_MAIN -> {
                 if (error == null || !DeadHostText.brokenSecureLink(error) || blockedOnArrival == true) return false
                 val failing = BrokenTls.failingHost(error)
@@ -2040,10 +2047,24 @@ class PlayerActivity : Activity() {
     }
 
     private val snapshotTick = object : Runnable {
+        private var ticks = 0
         override fun run() {
             publishSnapshot()
+            if (++ticks % 60 == 0) logLiveDelay()
             main.postDelayed(this, 1000)
         }
+    }
+
+    /** Once a minute while live: how far behind live and at what speed (shows whether catch-up works, e.g. under tunneling). */
+    private fun logLiveDelay() {
+        try {
+            val p = player ?: return
+            if (!p.isPlaying || !p.isCurrentMediaItemLive) return
+            val offset = p.currentLiveOffset
+            if (offset == C.TIME_UNSET) return
+            Report.log(String.format(java.util.Locale.US, "Live delay now: %.1fs behind live, speed %.2f%s",
+                offset / 1000.0, p.playbackParameters.speed, if (tunneling) " (tunneled)" else ""))
+        } catch (_: Exception) { }
     }
 
     private fun publishSnapshot() {

@@ -399,7 +399,10 @@ class SitePlayerActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         setContentView(root)
 
-        web = WebView(this)
+        web = SafeWeb.create(this, "Site player") ?: run {
+            Toast.makeText(this, "The TV's browser engine isn't available", Toast.LENGTH_LONG).show()
+            return finish()
+        }
         SafeWeb.configure(web)
         // Run the unmute helper and the overlay remover inside every frame, including the player's
         // own frame from another site, which the app can't otherwise reach.
@@ -794,7 +797,8 @@ class SitePlayerActivity : Activity() {
             Session.mode = "idle"
             AppStatus.text = "Waiting for a link"
         }
-        if (!webDead) {
+        // onCreate can end before the web view exists (no link, no browser engine).
+        if (::web.isInitialized && !webDead) {
             web.stopLoading()
             web.loadUrl("about:blank")
             root.removeView(web)

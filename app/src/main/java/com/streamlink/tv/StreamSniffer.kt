@@ -450,6 +450,13 @@ class StreamSniffer(private val context: Context, private val holder: ViewGroup)
         possibleRejected.clear()
         onResult = callback
         val wv = createWebView(target)
+        if (wv == null) {
+            // No browser engine right now: end this search as "nothing found" (posted, like every other ending).
+            lastReason = "the TV's browser engine isn't available"
+            val gen = generation
+            main.post { if (gen == generation) finish(result(emptyList())) }
+            return
+        }
         webView = wv
         holder.addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         log(if (ref != null) "Loading the list page (the event has no link of its own, it has to be clicked)" else "Loading page")
@@ -821,9 +828,9 @@ class StreamSniffer(private val context: Context, private val holder: ViewGroup)
         if (lateView === wv && token == lateToken) readPageSources(generation, page, set, wv, token)
     }
 
-    private fun createWebView(url: String): WebView {
+    private fun createWebView(url: String): WebView? {
         val tmStart = SystemClock.uptimeMillis()
-        val wv = WebView(context)
+        val wv = SafeWeb.create(context, "Finder") ?: return null
         Timing.browserCreated(SystemClock.uptimeMillis() - tmStart, timed && !light)
         wv.isFocusable = false
         wv.isFocusableInTouchMode = false

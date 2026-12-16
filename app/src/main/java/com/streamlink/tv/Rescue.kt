@@ -54,7 +54,8 @@ object Rescue {
         Failure.BEHIND_LIVE ->
             if (behindLiveAgain) listOf(RescueStep.READY_BACKUP, RescueStep.OTHER_SITE, RescueStep.JUMP_TO_LIVE)
             else listOf(RescueStep.JUMP_TO_LIVE)
-        Failure.TUNNEL_AUDIO -> listOf(RescueStep.NO_TUNNEL)
+        // Without tunneling it may still fail: then the usual order, never the same step again.
+        Failure.TUNNEL_AUDIO -> listOf(RescueStep.NO_TUNNEL) + TAIL
         Failure.BROKEN_SECURE -> listOf(RescueStep.REASK_MAIN) + TAIL
         Failure.REFUSED, Failure.EXPIRED_LINK -> listOf(
             RescueStep.PIECE_ENGINE, RescueStep.CHROME_ENGINE, RescueStep.RENEW_LINK, RescueStep.NEXT_REFERER, RescueStep.REFUSED_PIECES,

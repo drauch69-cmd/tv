@@ -8,14 +8,14 @@ class RescueTest {
     @Test fun everyErrorEndsInTheSameTail() {
         for (f in Failure.values()) {
             val o = Rescue.order(f)
-            if (f == Failure.BEHIND_LIVE || f == Failure.TUNNEL_AUDIO) continue
+            if (f == Failure.BEHIND_LIVE) continue
             assertEquals(Rescue.TAIL, o.takeLast(Rescue.TAIL.size))
         }
     }
 
     @Test fun specificStepsComeFirst() {
         assertEquals(RescueStep.REASK_MAIN, Rescue.order(Failure.BROKEN_SECURE).first())
-        assertEquals(listOf(RescueStep.NO_TUNNEL), Rescue.order(Failure.TUNNEL_AUDIO))
+        assertEquals(listOf(RescueStep.NO_TUNNEL) + Rescue.TAIL, Rescue.order(Failure.TUNNEL_AUDIO))
         assertEquals(listOf(RescueStep.JUMP_TO_LIVE), Rescue.order(Failure.BEHIND_LIVE))
         assertEquals(listOf(RescueStep.READY_BACKUP, RescueStep.OTHER_SITE, RescueStep.JUMP_TO_LIVE), Rescue.order(Failure.BEHIND_LIVE, true))
         val refused = Rescue.order(Failure.REFUSED)

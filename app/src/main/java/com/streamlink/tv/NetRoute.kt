@@ -8,11 +8,15 @@ import java.util.concurrent.ConcurrentHashMap
  * The two kinds are handled separately: headers, network engine, timeouts, and failure tracking.
  */
 object NetHeaders {
-    /** Piece requests get a longer read patience than playlists (big pieces); connect stays short so a dead host shows up before the stall check. */
+    /**
+     * Connect stays short so a dead host shows up before the stall check. The read timeout is the longest wait for
+     * the next bytes (not for the whole piece): pieces use 10 s so a piece whose connection hangs fails, and the
+     * player retries it, well before the 20 s stall check reloads the whole page (it was 30 s, past that check).
+     */
     const val PLAYLIST_CONNECT_MS = 15_000
     const val PLAYLIST_READ_MS = 15_000
     const val PIECE_CONNECT_MS = 15_000
-    const val PIECE_READ_MS = 30_000
+    const val PIECE_READ_MS = 10_000
 
     private val keepNames = setOf("referer", "origin", "accept-language", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform")
 

@@ -1,6 +1,7 @@
 package com.streamlink.tv
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.Message
 import android.webkit.CookieManager
@@ -20,6 +21,17 @@ import java.io.ByteArrayInputStream
 
 /** Shared settings for every web view the app opens: scripts on, popups and app-jumps off. */
 object SafeWeb {
+    /**
+     * A new web view, or null when the TV's browser engine can't be loaded (it is updating, disabled or missing):
+     * creating one then throws, which would otherwise crash the app on the main thread.
+     */
+    fun create(context: Context, who: String): WebView? = try {
+        WebView(context)
+    } catch (t: Throwable) {
+        Report.log("$who: the TV's browser engine isn't available (${(t.message ?: t.javaClass.simpleName).take(100)})")
+        null
+    }
+
     @SuppressLint("SetJavaScriptEnabled", "RestrictedApi")
     fun configure(wv: WebView) {
         with(wv.settings) {

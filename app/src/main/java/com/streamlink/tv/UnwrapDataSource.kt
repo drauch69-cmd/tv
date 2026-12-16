@@ -370,10 +370,10 @@ class UnwrapDataSource(private val upstream: DataSource) : DataSource {
         bufPos = 0
         bufEnd = 0
         cachedUri = null
-        if (upstreamOpen) {
-            upstreamOpen = false
-            upstream.close()
-        }
+        // Always close the network source, also after its open() failed: the Media3 contract requires it, and a
+        // half-opened request (Cronet) is only cancelled here. Closing one that was never opened is harmless.
+        upstreamOpen = false
+        upstream.close()
     }
 
     private fun looksLikePlaylist(b: ByteArray, n: Int): Boolean =

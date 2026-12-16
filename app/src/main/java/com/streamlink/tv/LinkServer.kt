@@ -153,6 +153,13 @@ class LinkServer(
                         "sec-fetch-site" -> fetchSite = value.lowercase()
                     }
                 }
+                // Only requests addressed to the TV by a local name or number: a web page using DNS rebinding
+                // reaches the TV under its own public domain name (see HostCheck).
+                if (!HostCheck.isLocal(host)) {
+                    Report.log("Phone page: refused a request addressed to ${host.take(80)}")
+                    respond(c, 403, "text/plain; charset=utf-8", "Open the TV by its address shown on the TV")
+                    return
+                }
                 val limit = when (path) {
                     "/photo/upload" -> SportPhotoRules.MAX_BYTES
                     "/backup/restore" -> SettingsBackup.MAX_BYTES
@@ -191,7 +198,11 @@ class LinkServer(
                     return
                 }
                 route(c, method, path, query, host, contentType, body, raw)
-            } catch (_: Exception) {
+            } catch (e: java.io.IOException) {
+                // The phone closed or timed out the connection: normal, nothing to report.
+            } catch (e: Exception) {
+                // A bug in a handler: say so in the report instead of failing silently.
+                try { Report.log("Phone page: a request failed (${e.javaClass.simpleName}: ${(e.message ?: "").take(120)})") } catch (_: Exception) { }
             }
         }
     }
