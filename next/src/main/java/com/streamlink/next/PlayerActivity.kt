@@ -1,7 +1,6 @@
 package com.streamlink.next
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -67,6 +66,12 @@ class PlayerActivity : Activity() {
     private lateinit var barSub: TextView
     private lateinit var barTitle: TextView
     private lateinit var netLine: TextView
+    private lateinit var barTrack: FrameLayout
+    private lateinit var barFill: View
+    private lateinit var barStatus: TextView
+    private lateinit var btnPause: TextView
+    private lateinit var btnLive: TextView
+    private lateinit var btnSources: TextView
     private var title = ""
     private lateinit var tilesBox: LinearLayout
     private var tilesAt = 0L
@@ -789,11 +794,11 @@ class PlayerActivity : Activity() {
         val tryAgain = Ui.button(this, "Try again", primary = true) { brain.on(Event.Start(now())); find() }
         val buttons = mutableListOf<View>(tryAgain)
         if (sources.isNotEmpty() || alts.isNotEmpty()) buttons += Ui.button(this, "Pick a source") { pickSource() }
-        buttons += Ui.button(this, "Use the site's player") {
+        buttons += Ui.button(this, "Use the site's player (may show ads)") {
             startActivity(Intent(this, SitePlayerActivity::class.java).putExtra(SitePlayerActivity.EXTRA_URL, pageUrl))
             finish()
         }
-        panel.addView(Ui.row(this, 16, *buttons.toTypedArray()))
+        panel.addView(Ui.row(this, 9, *buttons.toTypedArray()))
         panel.visibility = View.VISIBLE
         tryAgain.requestFocus()
     }
@@ -821,12 +826,12 @@ class PlayerActivity : Activity() {
                 .thenByDescending { it.first.getTrackFormat(it.second).bitrate })
         val videoForced = video.any { it.mediaTrackGroup in forced }
         if (sizes.size > 1) {
-            choices.add(Choice("Quality: Auto", C.TRACK_TYPE_VIDEO, null, -1, !videoForced))
+            choices.add(Choice("Auto", C.TRACK_TYPE_VIDEO, null, -1, !videoForced))
             sizes.forEach { (g, i) ->
                 val f = g.getTrackFormat(i)
                 val res = if (f.height > 0) "${f.height}p" else "Video"
                 val rate = if (f.bitrate > 0) " · " + String.format(Locale.US, "%.1f Mbps", f.bitrate / 1_000_000.0) else ""
-                choices.add(Choice("Quality: $res$rate", C.TRACK_TYPE_VIDEO, g, i, videoForced && g.isTrackSelected(i)))
+                choices.add(Choice("$res$rate", C.TRACK_TYPE_VIDEO, g, i, videoForced && g.isTrackSelected(i)))
             }
         }
         val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
@@ -837,7 +842,7 @@ class PlayerActivity : Activity() {
                 val name = listOfNotNull(f.label, f.language?.let { java.util.Locale(it).displayLanguage.ifBlank { it } })
                     .distinct().joinToString(" · ").ifBlank { "Sound ${n + 1}" }
                 val ch = when (f.channelCount) { 1 -> " (mono)"; 2 -> ""; in 3..16 -> " (surround)"; else -> "" }
-                choices.add(Choice("Sound: $name$ch", C.TRACK_TYPE_AUDIO, g, i, g.isTrackSelected(i)))
+                choices.add(Choice("$name$ch", C.TRACK_TYPE_AUDIO, g, i, g.isTrackSelected(i)))
             }
         }
         val live = p.isCurrentMediaItemLive
@@ -848,8 +853,16 @@ class PlayerActivity : Activity() {
             main.postDelayed({ if (pictureSeen) status.visibility = View.GONE }, 3000)
             return
         }
-        val names = choices.map { (if (it.current) "✓ " else "") + it.label }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Audio & quality").setItems(names) { _, which -> choose(choices[which]) }.show()
+        val items = ArrayList<Ui.Pick>()
+        var group = Int.MIN_VALUE
+        for (c in choices) {
+            if (c.type != group) {
+                group = c.type
+                items.add(Ui.Pick.Header(when (c.type) { C.TRACK_TYPE_VIDEO -> "Quality"; C.TRACK_TYPE_AUDIO -> "Sound"; else -> "Playback" }))
+            }
+            items.add(Ui.Pick.Row(c.label, c.current) { choose(c) })
+        }
+        Ui.picker(this, "Audio & quality", items)
     }
 
     private fun choose(c: Choice) {
@@ -866,33 +879,50 @@ class PlayerActivity : Activity() {
         if (c.group == null) params.clearOverridesOfType(c.type)
         else params.setOverrideForType(TrackSelectionOverride(c.group.mediaTrackGroup, c.track))
         p.trackSelectionParameters = params.build()
-        Graph.log(Area.PLAY, "Viewer set ${c.label}")
+        Graph.log(Area.PLAY, "Viewer set " + (if (c.type == C.TRACK_TYPE_AUDIO) "Sound: " else "Quality: ") + c.label)
     }
 
     /** Sources: the streams found on this page, then the same game on your other lists' sites. */
     private fun pickSource() {
         if (sources.isEmpty() && alts.isEmpty() && pageSources.isEmpty()) return
         val t = now()
-        val here = sources.mapIndexed { i, s -> (if (i == index) "▶ " else "") + s.label.ifBlank { "Source ${i + 1}" } + "  · this site" + (if (i != index && backups.isReady(s.url, t)) " · ready" else "") }
-        val pages = pageSources.map { a -> a.label + "  · this site, own page" }
-        val other = alts.map { a -> (if (a.url == pageUrl) "▶ " else "") + a.label + "  · other site" }
         val shownPages = pageSources
-        AlertDialog.Builder(this).setTitle("Sources").setItems((here + pages + other).toTypedArray()) { _, which ->
-            effects(brain.on(Event.UserTookOver(now())))
-            if (which < here.size) {
-                Graph.log(Area.PLAY, "Viewer picked source ${which + 1}")
-                backTo = if (pictureSeen && which != index) index else null
-                play(which)
-            } else if (which < here.size + pages.size) {
-                Graph.log(Area.PLAY, "Viewer picked the page's own source ${which - here.size + 1}")
-                pageSources = emptyList()
-                switchTo(shownPages[which - here.size], null)
-            } else {
-                val alt = alts[which - here.size - pages.size]
-                altAt = maxOf(altAt, which - here.size - pages.size + 1)
-                switchTo(alt, null)
+        val shownAlts = alts
+        val items = ArrayList<Ui.Pick>()
+        if (sources.isNotEmpty()) {
+            items.add(Ui.Pick.Header("This site"))
+            sources.forEachIndexed { i, src ->
+                val label = src.label.ifBlank { "Source ${i + 1}" } + (if (i != index && backups.isReady(src.url, t)) " · ready" else "")
+                items.add(Ui.Pick.Row(label, i == index) {
+                    effects(brain.on(Event.UserTookOver(now())))
+                    Graph.log(Area.PLAY, "Viewer picked source ${i + 1}")
+                    backTo = if (pictureSeen && i != index) index else null
+                    play(i)
+                })
             }
-        }.show()
+        }
+        if (shownPages.isNotEmpty()) {
+            items.add(Ui.Pick.Header("This site's other pages"))
+            shownPages.forEachIndexed { n, alt ->
+                items.add(Ui.Pick.Row(alt.label) {
+                    effects(brain.on(Event.UserTookOver(now())))
+                    Graph.log(Area.PLAY, "Viewer picked the page's own source ${n + 1}")
+                    pageSources = emptyList()
+                    switchTo(alt, null)
+                })
+            }
+        }
+        if (shownAlts.isNotEmpty()) {
+            items.add(Ui.Pick.Header("Other sites"))
+            shownAlts.forEachIndexed { n, alt ->
+                items.add(Ui.Pick.Row(alt.label, alt.url == pageUrl) {
+                    effects(brain.on(Event.UserTookOver(now())))
+                    altAt = maxOf(altAt, n + 1)
+                    switchTo(alt, null)
+                })
+            }
+        }
+        Ui.picker(this, "Sources", items)
     }
 
     private fun playPause() {
@@ -924,7 +954,7 @@ class PlayerActivity : Activity() {
         cover = FrameLayout(ctx).apply { setBackgroundColor(Ui.BG); visibility = View.GONE; isClickable = true }
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         coverSub = Ui.text(ctx, "", Ui.Type.META, Ui.TEXT2).apply { gravity = Gravity.CENTER }
-        coverTitle = Ui.text(ctx, "", Ui.Type.DISPLAY).apply { textSize = 30f; gravity = Gravity.CENTER; setPadding(Ui.dp(ctx, 40), 0, Ui.dp(ctx, 40), 0) }
+        coverTitle = Ui.text(ctx, "", Ui.Type.DISPLAY).apply { gravity = Gravity.CENTER; setPadding(Ui.dp(ctx, 40), 0, Ui.dp(ctx, 40), 0) }
         coverSteps = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val hint = Ui.text(ctx, "Usually ready in under 10 seconds", Ui.Type.META, Ui.TEXT3)
         coverText = Ui.text(ctx, "", Ui.Type.META, Ui.TEXT2).apply { gravity = Gravity.CENTER; visibility = View.GONE; setPadding(Ui.dp(ctx, 40), 0, Ui.dp(ctx, 40), 0) }
@@ -994,48 +1024,64 @@ class PlayerActivity : Activity() {
                 }
             }
             c.addView(circle, LinearLayout.LayoutParams(Ui.dp(ctx, 25), Ui.dp(ctx, 25)))
-            c.addView(Ui.text(ctx, n, if (i == active) Ui.Type.LABEL else Ui.Type.META).apply { gravity = Gravity.CENTER; letterSpacing = 0f },
+            c.addView(Ui.text(ctx, n, Ui.Type.META).apply { gravity = Gravity.CENTER; if (i == active) typeface = android.graphics.Typeface.DEFAULT_BOLD },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 7) })
-            coverSteps.addView(c, LinearLayout.LayoutParams(Ui.dp(ctx, 140), -2))
+            coverSteps.addView(c, LinearLayout.LayoutParams(Ui.dp(ctx, 128), -2))
         }
     }
 
-    /** The bottom bar in Sports' look: a dark fade, a LIVE badge with the site, the game in large type, then the buttons. */
+    /**
+     * The bottom bar exactly in Sports' look: a dark fade; LIVE badge and site; the game in large type; a thin live line
+     * ("At live" / "12 s behind live"); compact buttons with the connection pill at the end of the same row. Buttons
+     * that do nothing right now are hidden (Go live when at live or not live; Sources with nothing to pick).
+     */
     private fun buildBar(root: FrameLayout) {
         val ctx = this
         bar = FrameLayout(ctx).apply { visibility = View.GONE }
         bar.addView(View(ctx).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
                 intArrayOf(0xF50E1116.toInt(), 0x000E1116))
-        }, FrameLayout.LayoutParams(-1, Ui.dp(ctx, 240), Gravity.BOTTOM))
+        }, FrameLayout.LayoutParams(-1, Ui.dp(ctx, 195), Gravity.BOTTOM))
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         barBadge = Ui.badge(ctx, "Live", live = true)
         barSub = Ui.text(ctx, "", Ui.Type.META, Ui.TEXT_DIM)
-        val meta = Ui.row(ctx, 10, barBadge, barSub).apply { gravity = Gravity.CENTER_VERTICAL }
-        barTitle = Ui.text(ctx, "", Ui.Type.DISPLAY).apply { maxLines = 2; setShadowLayer(6f, 0f, 0f, Color.BLACK) }
-        buttons = Ui.row(ctx, 14,
-            Ui.button(ctx, "Play / Pause", primary = true) { playPause() },
-            Ui.button(ctx, "Go live") { goLive() },
-            Ui.button(ctx, "Sources") { pickSource() },
-            Ui.button(ctx, "Audio & quality") { pickTracks() },
-            Ui.button(ctx, "What happened?") { startActivity(Intent(ctx, ReportActivity::class.java)) },
-        )
-        col.addView(meta)
-        col.addView(barTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 6) })
-        col.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 16) })
-        // Connection chip, lower left as in Sports: ping, what the stream needs, dropped frames; coloured by the ping.
+        val meta = Ui.row(ctx, 9, barBadge, barSub).apply { gravity = Gravity.CENTER_VERTICAL }
+        barTitle = Ui.text(ctx, "", Ui.Type.DISPLAY).apply { maxLines = 2 }
+        // The live line: a thin track, filled up to where the picture is, and how far behind live it is.
+        barTrack = FrameLayout(ctx).apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(Ui.BADGE); cornerRadius = Ui.dp(ctx, 2).toFloat() } }
+        barFill = View(ctx).apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(Ui.ACCENT); cornerRadius = Ui.dp(ctx, 2).toFloat() } }
+        barTrack.addView(barFill, FrameLayout.LayoutParams(0, -1))
+        barStatus = Ui.text(ctx, "", Ui.Type.META, Ui.TEXT_DIM)
+        val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        line.addView(barTrack, LinearLayout.LayoutParams(0, Ui.dp(ctx, 4.5f), 1f))
+        line.addView(barStatus, LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 10) })
+        btnPause = Ui.button(ctx, "Pause") { playPause() }
+        btnLive = Ui.button(ctx, "Go live") { goLive() }
+        btnSources = Ui.button(ctx, "Sources") { pickSource() }
+        buttons = Ui.markRow(LinearLayout(ctx)).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        for (b in listOf(btnPause, Ui.button(ctx, "Audio & quality") { pickTracks() }, btnSources, btnLive,
+                Ui.button(ctx, "What happened?") { startActivity(Intent(ctx, ReportActivity::class.java)) })) {
+            buttons.addView(b, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(ctx, 9) })
+        }
+        buttons.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        // Connection pill, end of the button row as in Sports: same shape and padding as the buttons; not focusable.
         netLine = Ui.text(ctx, "", Ui.Type.LABEL).apply {
-            letterSpacing = 0f
-            setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 6), Ui.dp(ctx, 12), Ui.dp(ctx, 6))
+            maxLines = 1
+            gravity = Gravity.CENTER
+            setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 9), Ui.dp(ctx, 12), Ui.dp(ctx, 9))
             contentDescription = "Connection speed and what the stream needs"
         }
-        col.addView(netLine, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 14) })
-        val side = Ui.dp(ctx, 48)
-        col.setPadding(side, 0, side, Ui.dp(ctx, 32))
-        bar.addView(col, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        tilesBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        buttons.addView(netLine)
+        col.addView(meta)
+        col.addView(barTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 12) })
+        col.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 12) })
+        col.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 12) })
+        bar.addView(col, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            marginStart = Ui.dp(ctx, 42); marginEnd = Ui.dp(ctx, 42); bottomMargin = Ui.dp(ctx, 30)
+        })
+        tilesBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         bar.addView(tilesBox, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-            topMargin = Ui.dp(ctx, 80); marginEnd = Ui.dp(ctx, 32)
+            topMargin = Ui.dp(ctx, 24); marginEnd = Ui.dp(ctx, 32)
         })
         root.addView(bar, FrameLayout.LayoutParams(-1, -1))
     }
@@ -1048,9 +1094,53 @@ class PlayerActivity : Activity() {
         barBadge.background = Ui.badge(this, "", live = !paused).background
         val host = Uri.parse(pageUrl).host?.removePrefix("www.") ?: ""
         val which = if (sources.size > 1) "source ${index + 1} of ${sources.size}" else ""
-        barSub.text = listOf(host, which).filter { it.isNotEmpty() }.joinToString("  ·  ")
+        barSub.text = listOf(host, which).filter { it.isNotEmpty() }.joinToString(" · ")
         barTitle.text = title.ifBlank { host.ifBlank { "StreamLink" } }
+        btnSources.visibility = if (sources.size > 1 || alts.isNotEmpty() || pageSources.isNotEmpty()) View.VISIBLE else View.GONE
+        fillProgress()
         fillNet()
+    }
+
+    /** The live line, the Pause/Play label and Go live; every second while the bar shows (cheap: a few numbers). */
+    private fun fillProgress() {
+        val p = player
+        btnPause.text = if (p != null && !p.playWhenReady) "Play" else "Pause"
+        var fraction = 1f
+        var words = ""
+        var behind = false
+        if (p != null && p.isCurrentMediaItemLive) {
+            val off = p.currentLiveOffset
+            words = if (off == C.TIME_UNSET) "Live" else if (off < 1000) "At live" else "${off / 1000} s behind live"
+            behind = off != C.TIME_UNSET && off >= 5000
+            val dur = p.duration
+            fraction = if (dur != C.TIME_UNSET && dur > 0) p.currentPosition.toFloat() / dur
+                else if (off != C.TIME_UNSET) 1f - off / 600_000f else 1f
+        } else if (p != null) {
+            val dur = p.duration
+            words = if (dur != C.TIME_UNSET && dur > 0) "${clock(p.currentPosition)} / ${clock(dur)}" else clock(p.currentPosition)
+            fraction = if (dur != C.TIME_UNSET && dur > 0) p.currentPosition.toFloat() / dur else 0f
+        }
+        barStatus.text = words
+        btnLive.visibility = if (behind) View.VISIBLE else View.GONE
+        val w = barTrack.width
+        if (w > 0) (barFill.layoutParams as FrameLayout.LayoutParams).let { lp ->
+            val px = (w * fraction.coerceIn(0f, 1f)).toInt()
+            if (lp.width != px) { lp.width = px; barFill.layoutParams = lp }
+        } else barTrack.post { if (barTrack.width > 0) fillProgress() }
+    }
+
+    private fun clock(ms: Long): String {
+        val s = ms / 1000
+        return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+        else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
+    }
+
+    private val barTick: Runnable = object : Runnable {
+        override fun run() {
+            if (bar.visibility != View.VISIBLE || isDestroyed) return
+            fillProgress()
+            main.postDelayed(this, 1_000)
+        }
     }
 
     private fun fillNet() {
@@ -1098,28 +1188,43 @@ class PlayerActivity : Activity() {
         tilesBox.removeAllViews()
         if (set == null) return
         val ctx = this
-        tilesBox.addView(Ui.text(ctx, "OTHER LIVE GAMES", Ui.Type.LABEL, Ui.TEXT_DIM), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = Ui.dp(ctx, 8) })
+        // Sports' corner tiles: see-through dark cards, no heading; ones without a stream are dimmed and not focusable.
         val cells = set.tiles.map { t ->
             val gf = found.second.games.firstOrNull { it.game.id == t.game.id }
             val can = gf != null && gf.streams.isNotEmpty()
-            Ui.tile(ctx) {
-                if (can) Watch.game(ctx, gf!!, "Switched game from the player")
-            }.apply {
-                val p = Ui.dp(ctx, 10)
-                setPadding(Ui.dp(ctx, 14), p, Ui.dp(ctx, 14), p)
-                alpha = if (can) 1f else 0.6f
-                val top = com.streamlink.core.GameTiles.scoreLine(t.game) + if (t.hot) "  " + com.streamlink.core.FeaturedPick.FLAME else ""
-                addView(Ui.text(ctx, top, Ui.Type.LABEL).apply { maxLines = 1 })
-                addView(Ui.text(ctx, com.streamlink.core.GameTiles.statusLine(t.game, can), Ui.Type.META, if (can) Ui.ACCENT else Ui.TEXT2).apply { maxLines = 1 })
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 7), Ui.dp(ctx, 12), Ui.dp(ctx, 8))
+                if (can) {
+                    Ui.focusCard(this, 0xD9171B22.toInt(), 0xF21B2230.toInt(), 7)
+                    isFocusable = true; isClickable = true
+                    setOnClickListener { Watch.game(ctx, gf!!, "Switched game from the player") }
+                } else {
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(0x99171B22.toInt()); cornerRadius = Ui.dp(ctx, 7).toFloat() }
+                    alpha = 0.6f
+                }
+                val top = (if (t.hot) com.streamlink.core.FeaturedPick.FLAME + " " else "") + com.streamlink.core.GameTiles.scoreLine(t.game)
+                addView(Ui.text(ctx, top, Ui.Type.BODY).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                addView(Ui.text(ctx, com.streamlink.core.GameTiles.statusLine(t.game, can), Ui.Type.ROW, Ui.TEXT2).apply {
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, Ui.dp(ctx, 3), 0, 0)
+                })
             }
         }.toMutableList<View>()
-        if (set.more > 0) cells.add(Ui.text(ctx, "+${set.more} more", Ui.Type.META, Ui.TEXT2).apply { gravity = Gravity.CENTER })
-        cells.chunked(2).forEach { pair ->
+        if (set.more > 0) cells.add(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            alpha = 0.6f
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(0x99171B22.toInt()); cornerRadius = Ui.dp(ctx, 7).toFloat() }
+            setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 7), Ui.dp(ctx, 12), Ui.dp(ctx, 8))
+            addView(Ui.text(ctx, "+${set.more}", Ui.Type.BODY).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
+            addView(Ui.text(ctx, "more live", Ui.Type.ROW, Ui.TEXT2))
+        })
+        cells.chunked(2).forEachIndexed { n, pair ->
             val r = Ui.markRow(LinearLayout(ctx)).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEachIndexed { i, v ->
-                r.addView(v, LinearLayout.LayoutParams(Ui.dp(ctx, 190), -2).apply { if (i > 0) marginStart = Ui.dp(ctx, 10) })
+                r.addView(v, LinearLayout.LayoutParams(Ui.dp(ctx, 176), -2).apply { if (i > 0) marginStart = Ui.dp(ctx, 8) })
             }
-            tilesBox.addView(r, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = Ui.dp(ctx, 10) })
+            tilesBox.addView(r, LinearLayout.LayoutParams(-2, -2).apply { if (n > 0) topMargin = Ui.dp(ctx, 8) })
         }
     }
 
@@ -1130,6 +1235,7 @@ class PlayerActivity : Activity() {
         fillBar()
         if (first) buttons.getChildAt(0)?.requestFocus()
         if (now() - tilesAt > 10_000) loadTiles()
+        if (first) { main.removeCallbacks(barTick); main.postDelayed(barTick, 1_000) }
         main.removeCallbacks(hideBar)
         main.postDelayed(hideBar, 5_000)
     }

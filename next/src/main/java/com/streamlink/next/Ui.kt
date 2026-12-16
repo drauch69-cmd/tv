@@ -12,9 +12,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * The look of StreamLink Next in one place (docs/rebuild/PLAN.md "Look"): ten colours, five text sizes (nothing under
- * 14 sp), one button and one card style. Focus = brighter fill + accent ring, never a size change (cheap on the Onn).
- * No other file may use a raw colour or text size.
+ * The look of StreamLink Next in one place (docs/rebuild/PLAN.md "Look"). Sizes, buttons and panels follow Sports'
+ * polished look (user, 2026-12-16: "Sports is extremely polished"): compact untracked button labels, small upper-case
+ * section labels, one options panel ([picker]) for every menu. Focus = brighter fill + accent ring drawn on top, never a
+ * size change (cheap on the Onn). Screens use these sizes and colours, not their own.
  */
 object Ui {
     val BG = Color.parseColor("#0E1116")
@@ -32,8 +33,14 @@ object Ui {
     val LIVE_TEXT = Color.parseColor("#FF8A8E")
     val TEXT_DIM = Color.parseColor("#C4CAD3")
     val BADGE = Color.parseColor("#2E3A4D")
+    /** Sports' button fill and focused fill. */
+    val CHIP = Color.parseColor("#232A35")
+    val SURFACE_FOCUS = Color.parseColor("#1B2230")
 
-    enum class Type(val sp: Float, val bold: Boolean) { DISPLAY(28f, true), TITLE(20f, true), BODY(16f, false), LABEL(14f, true), META(14f, false) }
+    /** Sports' sizes. SECTION is drawn upper case and spaced ("LIVE NOW"); ROW is an options-panel line. */
+    enum class Type(val sp: Float, val bold: Boolean) {
+        DISPLAY(30f, true), TITLE(18f, true), BODY(15f, false), LABEL(13f, true), META(12.5f, false), ROW(13f, false), SECTION(11f, true)
+    }
 
     fun dp(ctx: Context, v: Number): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()
@@ -43,7 +50,8 @@ object Ui {
         setTextColor(color)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, type.sp)
         if (type.bold) typeface = Typeface.DEFAULT_BOLD
-        if (type == Type.LABEL) letterSpacing = 0.06f
+        includeFontPadding = false
+        if (type == Type.SECTION) { text = s.uppercase(); letterSpacing = 0.08f }
     }
 
     private fun shape(ctx: Context, fill: Int, ring: Int?, radiusDp: Int) = GradientDrawable().apply {
@@ -52,21 +60,102 @@ object Ui {
         if (ring != null) setStroke(dp(ctx, 3), ring)
     }
 
-    /** A focusable button, 48 dp tall. [primary] is accent-filled. */
+    /** Ring drawn on top of the content when focused (Sports): the view never changes size and nothing can clip it. */
+    private fun ring(ctx: Context, color: Int, radiusDp: Int): StateListDrawable {
+        val r = GradientDrawable().apply { setColor(0); cornerRadius = dp(ctx, radiusDp).toFloat(); setStroke(dp(ctx, 3), color) }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), r)
+            addState(intArrayOf(android.R.attr.state_pressed), r)
+            addState(intArrayOf(), android.graphics.drawable.ColorDrawable(0))
+        }
+    }
+
+    /** Sports' focus look for buttons and panel rows: [normal] fill, brighter [focused] fill, accent ring on top. */
+    fun focusCard(v: View, normal: Int = CHIP, focused: Int = SURFACE_FOCUS, radiusDp: Int = 8) {
+        val ctx = v.context
+        v.background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), shape(ctx, focused, null, radiusDp))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(ctx, focused, null, radiusDp))
+            addState(intArrayOf(), shape(ctx, normal, null, radiusDp))
+        }
+        v.foreground = ring(ctx, ACCENT, radiusDp)
+        v.defaultFocusHighlightEnabled = false
+    }
+
+    /** A focusable button in Sports' look: compact, 12 sp bold, chip fill. [primary] is accent-filled with a white ring. */
     fun button(ctx: Context, label: String, primary: Boolean = false, onClick: () -> Unit): TextView =
-        text(ctx, label, Type.LABEL, if (primary) BG else TEXT).apply {
+        TextView(ctx).apply {
+            text = label
+            setTextColor(if (primary) BG else TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            includeFontPadding = false
             gravity = Gravity.CENTER
-            minHeight = dp(ctx, 48)
-            setPadding(dp(ctx, 20), 0, dp(ctx, 20), 0)
+            setPadding(dp(ctx, 14), dp(ctx, 9), dp(ctx, 14), dp(ctx, 9))
             isFocusable = true
             isClickable = true
-            val normal = if (primary) ACCENT else SURFACE
-            background = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), shape(ctx, if (primary) ACCENT else SURFACE_HI, if (primary) TEXT else ACCENT, 12))
-                addState(intArrayOf(), shape(ctx, normal, null, 12))
-            }
+            if (primary) {
+                background = shape(ctx, ACCENT, null, 8)
+                foreground = ring(ctx, Color.WHITE, 8)
+                defaultFocusHighlightEnabled = false
+            } else focusCard(this)
             setOnClickListener { onClick() }
         }
+
+    /** One line of an options panel: a small section heading, or a choice (✓ marks the current one). */
+    sealed class Pick {
+        class Header(val text: String) : Pick()
+        class Row(val text: String, val current: Boolean = false, val onPick: () -> Unit) : Pick()
+    }
+
+    /**
+     * The options panel, as Sports' Audio & quality panel: a dark rounded panel with a thin border, a title, section
+     * headings and compact rows. Every menu uses it (never Android's own pop-up list). Back closes it.
+     */
+    fun picker(act: android.app.Activity, title: String, items: List<Pick>): android.app.Dialog {
+        val d = android.app.Dialog(act)
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val panel = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(0xF2171B22.toInt()); cornerRadius = dp(act, 14).toFloat(); setStroke(dp(act, 1), LINE)
+            }
+            setPadding(dp(act, 18), dp(act, 16), dp(act, 18), dp(act, 16))
+        }
+        panel.addView(text(act, title, Type.TITLE))
+        val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        var focus: View? = null
+        var first: View? = null
+        for (p in items) when (p) {
+            is Pick.Header -> list.addView(text(act, p.text, Type.SECTION, TEXT2), LinearLayout.LayoutParams(-2, -2).apply {
+                topMargin = dp(act, 12); bottomMargin = dp(act, 2)
+            })
+            is Pick.Row -> {
+                val v = text(act, (if (p.current) "✓  " else "") + p.text, Type.ROW).apply {
+                    if (p.current) typeface = Typeface.DEFAULT_BOLD
+                    focusCard(this)
+                    setPadding(dp(act, 12), dp(act, 10), dp(act, 12), dp(act, 10))
+                    isFocusable = true
+                    isClickable = true
+                    setOnClickListener { _ -> d.dismiss(); p.onPick() }
+                }
+                list.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(act, 5) })
+                if (first == null) first = v
+                if (p.current && focus == null) focus = v
+            }
+        }
+        val scroll = android.widget.ScrollView(act).apply { isVerticalScrollBarEnabled = false; addView(list) }
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(act, 6) })
+        d.setContentView(panel)
+        d.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            setLayout(dp(act, 420), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            setDimAmount(0.45f)
+        }
+        d.setOnShowListener { (focus ?: first)?.requestFocus() }
+        d.show()
+        return d
+    }
 
     /** Sports' card fill: a soft diagonal gradient; focused = a little brighter. */
     private fun fadeFill(ctx: Context, top: Int, bottom: Int, ring: Int?, radiusDp: Int) =
@@ -93,12 +182,11 @@ object Ui {
         setOnClickListener { onClick() }
     }
 
-    /** A rounded panel in the surface colour. */
+    /** A panel in Sports' look (as [picker]): nearly opaque dark fill, thin border, 14 dp corners. */
     fun card(ctx: Context): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        background = shape(ctx, SURFACE, null, 12)
-        val p = dp(ctx, 24)
-        setPadding(p, p, p, p)
+        background = GradientDrawable().apply { setColor(0xF2171B22.toInt()); cornerRadius = dp(ctx, 14).toFloat(); setStroke(dp(ctx, 1), LINE) }
+        setPadding(dp(ctx, 22), dp(ctx, 20), dp(ctx, 22), dp(ctx, 20))
     }
 
     fun row(ctx: Context, gapDp: Int = 16, vararg views: View): LinearLayout = markRow(LinearLayout(ctx)).apply {
@@ -111,9 +199,10 @@ object Ui {
     }
 
     /** A small upper-case badge ("LIVE" on red, else neutral). */
-    fun badge(ctx: Context, label: String, live: Boolean): TextView = text(ctx, label.uppercase(), Type.LABEL, Color.WHITE).apply {
+    fun badge(ctx: Context, label: String, live: Boolean): TextView = text(ctx, label.uppercase(), Type.SECTION, Color.WHITE).apply {
+        letterSpacing = 0.06f
         background = shape(ctx, if (live) LIVE else BADGE, null, 5)
-        setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3))
+        setPadding(dp(ctx, 7), dp(ctx, 3), dp(ctx, 7), dp(ctx, 3))
         gravity = Gravity.CENTER
     }
 
@@ -136,7 +225,7 @@ object Ui {
         GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             com.streamlink.core.PhotoFade.alphas(width, dark).map { (it shl 24) or (FADE and 0xFFFFFF) }.toIntArray())
 
-    val TEXT3 = Color.parseColor("#7A8290")
+    val TEXT3 = Color.parseColor("#8A93A0") // Sports' hint grey
 
     /** Sports' stream count pill: a small broadcast mark and the number; grey "0" when there are none. */
     fun streamChip(ctx: Context, n: Int): TextView {

@@ -157,7 +157,7 @@ object GameTile {
             t.addView(teams, LinearLayout.LayoutParams(Ui.dp(ctx, 360), -2))
             t.addView(meta.apply { setPadding(Ui.dp(ctx, 32), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
         } else {
-            t.addView(Ui.text(ctx, Sports.label(g.league).uppercase(), Ui.Type.LABEL, Ui.TEXT2))
+            t.addView(Ui.text(ctx, Sports.label(g.league), Ui.Type.SECTION, Ui.TEXT2))
             t.addView(teams, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 8) })
             t.addView(meta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 8) })
         }

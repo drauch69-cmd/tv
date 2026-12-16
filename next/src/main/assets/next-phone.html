@@ -12,9 +12,9 @@ button{font:inherit;font-weight:600;padding:12px 16px;border-radius:10px;border:
 button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-wrap:wrap}
 .msg{color:var(--text2);margin-top:8px;min-height:1.4em}.warn{color:var(--warn)}.ok{color:var(--ok)}
 .fact{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:8px 0}
-.fact button{margin:0;padding:8px 12px;min-height:40px}
+.fact button{margin:0;padding:8px 12px;min-height:44px}
 #pair{display:none}
-.chip{padding:6px 10px;min-height:36px;font-size:14px;margin:6px 6px 0 0;font-weight:500}.chip.on{background:var(--accent);color:var(--bg)}
+.chip{padding:6px 12px;min-height:44px;font-size:14px;margin:6px 6px 0 0;font-weight:500}.chip.on{background:var(--accent);color:var(--bg)}
 .photo-row{border-top:1px solid var(--line);padding:12px 0}.photo-row:first-child{border-top:0}
 .pic{position:relative;border-radius:10px;overflow:hidden;background:#0B0E12;touch-action:manipulation;cursor:crosshair;margin-top:8px}
 .pic img{display:block;width:100%;height:auto}
@@ -36,7 +36,7 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
 .tab{display:none}.tab.on{display:block}
 .play{border-top:1px solid var(--line);padding:8px 0}.play:first-child{border-top:0}
 .play .sub{color:var(--text2);font-size:14px}
-pre.rep{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--hi);border-radius:8px;padding:10px;max-height:60vh;overflow:auto;margin:8px 0 0}
+pre.rep{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--hi);border-radius:8px;padding:10px;max-height:60vh;overflow:auto;margin:8px 0 0}
 table.sc{width:100%;border-collapse:collapse;font-size:14px}table.sc td,table.sc th{padding:6px 4px;border-top:1px solid var(--line);text-align:right}
 table.sc th{color:var(--text2);font-weight:600;border-top:0}table.sc td:first-child,table.sc th:first-child{text-align:left}
 </style></head><body>
@@ -65,7 +65,7 @@ table.sc th{color:var(--text2);font-weight:600;border-top:0}table.sc td:first-ch
     <button onclick="key('play_pause')">Play / Pause</button>
     <button onclick="key('live')">Go live</button>
     <button onclick="key('sources')">Sources</button>
-    <button onclick="key('back')">Stop</button>
+    <button onclick="key('back')">Close player</button>
   </div>
 
   </div>
@@ -223,7 +223,7 @@ async function getSample(name) {
 }
 async function hello() {
   try { const j = await (await api('hello')).json(); j.paired ? showMain() : showPair(); }
-  catch (e) { if (e.message !== 'pin') $('pairMsg').textContent = 'Cannot reach the TV.'; }
+  catch (e) { if (e.message !== 'pin') $('pairMsg').textContent = 'Cannot reach the TV. Is this phone on the same Wi-Fi as the TV?'; }
 }
 async function pair() {
   pin = $('pin').value.trim(); localStorage.setItem('pin', pin);
@@ -237,7 +237,7 @@ async function send() {
   try {
     const j = await (await api('play', {method: 'POST', body: JSON.stringify({url})})).json();
     $('sendMsg').innerHTML = j.ok ? '<span class="ok">Sent. The TV is looking for the stream.</span>' : '<span class="warn">' + (j.error || 'Not sent.') + '</span>';
-  } catch (e) { $('sendMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+  } catch (e) { $('sendMsg').innerHTML = '<span class="warn">Cannot reach the TV. Is this phone on the same Wi-Fi as the TV?</span>'; }
 }
 async function saveAsList() {
   const url = $('url').value.trim(); if (!url) return;
@@ -247,7 +247,7 @@ async function saveAsList() {
     $('url').value = '';
     $('sendMsg').innerHTML = '<span class="ok">Saved as a list. The TV is reading it; tag its leagues under Your lists.</span>';
     drawLists(j);
-  } catch (e) { $('sendMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+  } catch (e) { $('sendMsg').innerHTML = '<span class="warn">Cannot reach the TV. Is this phone on the same Wi-Fi as the TV?</span>'; }
 }
 async function paste() { try { $('url').value = await navigator.clipboard.readText(); } catch (e) { $('url').focus(); } }
 async function key(k) {
@@ -274,7 +274,7 @@ async function saveSample() {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     $('reportMsg').innerHTML = '<span class="ok">Sample saved. It holds the stream addresses and tokens: share it only with people you trust.</span>';
-  } catch (e) { if (e.message !== 'pin') $('reportMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+  } catch (e) { if (e.message !== 'pin') $('reportMsg').innerHTML = '<span class="warn">Cannot reach the TV. Is this phone on the same Wi-Fi as the TV?</span>'; }
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function drawFacts(list) {
@@ -381,7 +381,7 @@ async function saveBackup() {
     a.download = 'streamlink-next-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a); a.click(); a.remove();
     $('importMsg').innerHTML = '<span class="ok">Backup saved.</span>';
-  } catch (e) { $('importMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+  } catch (e) { $('importMsg').innerHTML = '<span class="warn">Cannot reach the TV. Is this phone on the same Wi-Fi as the TV?</span>'; }
 }
 async function importBackup() {
   const f = $('backup').files[0];
@@ -394,7 +394,7 @@ async function importBackup() {
     const j = await (await api(zip ? 'import' : 'restore', {method: 'POST', body: f, headers: {'Content-Type': zip ? 'application/zip' : 'application/json'}})).json();
     $('importMsg').innerHTML = '<span class="ok">' + esc(j.message || 'Done.') + '</span>';
     if (j.lists) drawLists(j);
-  } catch (e) { $('importMsg').innerHTML = '<span class="warn">Cannot reach the TV.</span>'; }
+  } catch (e) { $('importMsg').innerHTML = '<span class="warn">Cannot reach the TV. Is this phone on the same Wi-Fi as the TV?</span>'; }
 }
 // Sport photos. The TV sends each photo through the PIN-checked API, so the page fetches it as a blob (an <img> can't send the PIN).
 let photoAspect = 3.3, photoUrls = {};

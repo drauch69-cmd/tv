@@ -87,7 +87,7 @@ class ListActivity : Activity() {
         }
         val games = Scores.games()
         for (section in ListSections.group(ListStatus.sorted(items, now, games), now, games)) {
-            col.addView(Ui.text(ctx, section.label, Ui.Type.LABEL, if (section.status == ListStatus.LIVE) Ui.LIVE else Ui.TEXT2).apply {
+            col.addView(Ui.text(ctx, section.label, Ui.Type.SECTION, if (section.status == ListStatus.LIVE) Ui.LIVE else Ui.TEXT2).apply {
                 setPadding(0, Ui.dp(ctx, 28), 0, Ui.dp(ctx, 8))
             })
             // An event whose stream was offline in the last 15 min goes to the end of its section.

@@ -56,7 +56,7 @@ collector, reality checker) of the `sports` app. The decisions it rests on are i
 - **Player:** loading, playing, failed and the site's own player are states of one screen. Buttons: Play/Pause,
   Go live, Sources, Games, More (Quality, Audio, Having trouble?).
 - **Phone page:** four tabs: Send, Lists, Look, Help (report, Save sample, backup, updates, Diagnostics).
-- **Look:** one set of tokens: 5 text sizes (nothing under 14 sp), 10 colours, one card family, focus = brighter fill
+- **Look:** one set of tokens: Sports' text sizes (user, 2026-12-16: match Sports' polish; replaces the old 14 sp floor), one options panel for every menu, 10 colours, one card family, focus = brighter fill
   + accent ring, no scaling. Details in the UI design notes when Phase 2 starts.
 
 ## Phases

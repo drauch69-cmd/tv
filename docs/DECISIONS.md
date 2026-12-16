@@ -4,6 +4,18 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Next cleaned up to Sports' polish** (2026-12-16, user: "Sports is extremely polished ... Next ... less polished";
+  "go with the plan"; "the options panel should have the same style too"). Kept the current look (three new style
+  directions were mocked in a private canvas and set aside). Next's shared style now uses Sports' sizes (title 30, body
+  15, small bold labels 13, meta 12.5, section labels 11 upper case), Sports' compact 12 sp buttons with the ring drawn
+  on top, Sports' panel look for cards, and one options panel in Sports' Audio & quality style for every menu (player
+  Audio & quality, Sources, home Options; no Android pop-up lists left). The player bar is laid out as Sports': live
+  line ("At live" / "N s behind live"), Pause/Play label, Go live only when behind live, Sources only when there is a
+  choice, connection pill at the end of the button row, see-through corner tiles without a heading. Wording: "What
+  happened?" says to copy on the phone then paste to Claude; the phone says to check the Wi-Fi when it cannot reach the
+  TV; the phone remote's Stop is now "Close player"; the site's player button says it may show ads. Phone page: bigger
+  chips and small buttons, larger report text. The designer's "nothing under 14 sp" advice was dropped for Sports'
+  sizes. Not built locally (no Android SDK) and not TV-checked.
 - **Rebuild Phase 0** (2026-12-16, user's go): done in this session: plan + gates (`docs/rebuild/PLAN.md`), feature
   checklist (`docs/rebuild/CHECKLIST.md`), sample rules (`docs/rebuild/SAMPLES.md`; the repo is public, so only
   sanitized fixtures), `:core` module (362 tests, run locally with `gradle -p core test`; CI runs `:core:test`), JS

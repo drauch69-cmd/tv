@@ -201,7 +201,7 @@ class BrowseActivity : Activity() {
         rows.removeAllViews()
         var first = true
         fun label(text: String, color: Int) {
-            rows.addView(Ui.text(ctx, text.uppercase(), Ui.Type.LABEL, color), LinearLayout.LayoutParams(-2, -2).apply {
+            rows.addView(Ui.text(ctx, text, Ui.Type.SECTION, color), LinearLayout.LayoutParams(-2, -2).apply {
                 topMargin = Ui.dp(ctx, if (first) 4 else 22); bottomMargin = Ui.dp(ctx, 8)
             })
             first = false
@@ -341,7 +341,7 @@ class BrowseActivity : Activity() {
             sideBadges.addView(Ui.text(ctx, (if (hot) "${FeaturedPick.FLAME} " else "") + (ScoreText.status(g) ?: ""), Ui.Type.LABEL, Ui.LIVE_TEXT).apply { letterSpacing = 0f; maxLines = 1 },
                 LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 10) })
         } else {
-            sideBadges.addView(Ui.text(ctx, "NEXT UP", Ui.Type.LABEL, Ui.TEXT2))
+            sideBadges.addView(Ui.text(ctx, "NEXT UP", Ui.Type.SECTION, Ui.TEXT2))
             sideBadges.addView(Ui.text(ctx, SportsText.kickoff(g.startMillis, zone), Ui.Type.LABEL).apply { letterSpacing = 0f; maxLines = 1 },
                 LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(ctx, 10) })
         }

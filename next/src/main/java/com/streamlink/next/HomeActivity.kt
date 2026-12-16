@@ -378,7 +378,7 @@ class HomeActivity : Activity() {
     private fun live(m: HomeModel) = m.folders.sumOf { f -> f.games.count { it.game.state == "in" } }
 
     private fun section(label: String) {
-        body.addView(Ui.text(this, label, Ui.Type.LABEL, Ui.TEXT2).apply { setPadding(0, Ui.dp(this@HomeActivity, 28), 0, Ui.dp(this@HomeActivity, 8)) })
+        body.addView(Ui.text(this, label, Ui.Type.SECTION, Ui.TEXT2).apply { setPadding(0, Ui.dp(this@HomeActivity, 28), 0, Ui.dp(this@HomeActivity, 8)) })
     }
 
     private fun tileSize() = LinearLayout.LayoutParams(Ui.dp(this, 240), Ui.dp(this, 160)).apply { marginEnd = Ui.dp(this@HomeActivity, 16) }
@@ -434,20 +434,19 @@ class HomeActivity : Activity() {
     private fun showOptions() {
         val headStart = Graph.settings.bool("head_start", true)
         val demo = com.streamlink.core.DemoGames.on
-        val items = listOf<Pair<String, () -> Unit>>(
-            "Send a link (QR code and pairing code)" to { toggleSend(true) },
-            "What happened? (report)" to { startActivity(Intent(this, ReportActivity::class.java)) },
-            (if (UpdateState.phase == UpdateState.Phase.READY) "Install update (build ${UpdateState.build})" else "Check for updates") to { onUpdate() },
-            "Head start on focused games: ${if (headStart) "on" else "off"}" to {
+        Ui.picker(this, "Options", listOf(
+            Ui.Pick.Header("Phone and help"),
+            Ui.Pick.Row("Send a link (QR code and pairing code)") { toggleSend(true) },
+            Ui.Pick.Row("What happened? (report)") { startActivity(Intent(this, ReportActivity::class.java)) },
+            Ui.Pick.Header("App"),
+            Ui.Pick.Row(if (UpdateState.phase == UpdateState.Phase.READY) "Install update (build ${UpdateState.build})" else "Check for updates") { onUpdate() },
+            Ui.Pick.Row("Head start on focused games: ${if (headStart) "on" else "off"}") {
                 Graph.settings.set("head_start", !headStart)
                 if (headStart) HeadStart.stop()
             },
-            "Demo games: ${if (demo) "on" else "off"}" to { com.streamlink.core.DemoGames.on = !demo; Lists.poke() },
-            "Close StreamLink" to { finishAffinity() },
-        )
-        android.app.AlertDialog.Builder(this).setTitle("Options")
-            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
-            .show()
+            Ui.Pick.Row("Demo games: ${if (demo) "on" else "off"}") { com.streamlink.core.DemoGames.on = !demo; Lists.poke() },
+            Ui.Pick.Row("Close StreamLink") { finishAffinity() },
+        ))
     }
 
     // ---- updates ----

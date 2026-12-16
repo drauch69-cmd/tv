@@ -21,7 +21,7 @@ class ReportActivity : Activity() {
             setPadding(p, Ui.dp(ctx, 32), p, p)
         }
         col.addView(Ui.text(ctx, "What happened?", Ui.Type.TITLE))
-        col.addView(Ui.text(ctx, "On your phone page, press \"Copy for Claude\" to send this.", Ui.Type.META, Ui.TEXT2))
+        col.addView(Ui.text(ctx, "To share this: on your phone page press \"Copy for Claude\", then paste it to Claude.", Ui.Type.META, Ui.TEXT2))
         val text = Ui.text(ctx, Redact.addresses(Graph.report()), Ui.Type.META).apply {
             typeface = android.graphics.Typeface.MONOSPACE
             setPadding(0, Ui.dp(ctx, 16), 0, 0)
