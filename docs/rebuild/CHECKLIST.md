@@ -32,8 +32,8 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | "Show more" pressing (`list-expand.js`) | ◻ | 2 | "pressed N 'show more'" on a long page | ◻ |
 | One reader for the app, one queue; pauses during video | ◻ | 2 | No stutter while playing; lists fresh after | ◻ |
 | Back-off for failing lists; skip lists with nothing on | ◻ | 2 | "holding" / "skipped" lines | |
-| Several sports per list (tags) | ◻ | 2 | Games land under each tagged league | |
-| Ranks by site; site groups on the phone | ◻ | 2 | Best-ranked site's stream is first | |
+| Several sports per list (tags) | ◻ | 2 | Games land under each tagged league | ◻ |
+| Ranks by site; site groups on the phone | ◻ | 2 | Best-ranked site's stream is first | ◻ part (ranks used; not settable yet) |
 | Rename a list; edit a list's address | ◻ | 2 | Name / games update on the TV | ◻ part (rename on phone; address by API only) |
 | Remove a list | ✅ | 2 | List gone everywhere | ◻ |
 | Site times with no zone read via recipe `zone` | ◻ | 2 | Kickoff times right on Buffstreams-type sites | ◻ |
@@ -46,12 +46,12 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 
 | Feature | Sports | Phase | TV check | Next |
 |---|---|---|---|---|
-| ESPN scores: NFL, college football, NBA, college basketball | ✅ (NFL/NBA), ◻ (college) | 2 | Scores on cards | |
+| ESPN scores: NFL, college football, NBA, college basketball | ✅ (NFL/NBA), ◻ (college) | 2 | Scores on cards | ◻ |
 | Today first, college basketball last; next two days for schedules | ◻ | 2 | Home fills fast | |
 | Quick score checks around kickoff | ◻ | 2 | Home fills within ~30 s of kickoff | |
-| Matching list titles to games (both teams, structure only), matches kept across updates and restarts | ✅ | 2 | Right score on the right game | |
-| Status from ESPN (Live / Final / Postponed), site marker ignored when matched | ◻ | 2 | Badges agree with the score | |
-| Sport folders: Live now / Today / Tomorrow / Final, "All games" toggle, "Other" | ✅ (NBA tile) | 2 | Browse a league | |
+| Matching list titles to games (both teams, structure only), matches kept across updates and restarts | ✅ | 2 | Right score on the right game | ◻ part (matches not kept across restarts) |
+| Status from ESPN (Live / Final / Postponed), site marker ignored when matched | ◻ | 2 | Badges agree with the score | ◻ |
+| Sport folders: Live now / Today / Tomorrow / Final, "All games" toggle, "Other" | ✅ (NBA tile) | 2 | Browse a league | ◻ |
 | 24/7 channels tile | ✅ | 2 | Channels open | |
 
 ## 4. Home
@@ -61,14 +61,14 @@ Every row's TV check is what the user looks for. Report lines are quoted when th
 | Featured card (photo, logos, score, status), focused on start | ◻ | 2 (look in 4) | Card shows the best live game | |
 | Excitement ordering + flame ("heating up"), stickiness rules | ◻ | 4 | Card doesn't switch too eagerly; flames on close games | |
 | Underdog "upset" rule (football) | ◻ | 4 | Flame on a big underdog within a score | |
-| Live games row, RedZone first (2+ NFL live) | ✅ (row), ◻ (RedZone rule, agent's choice) | 2 | RedZone first on Sunday | |
+| Live games row, RedZone first (2+ NFL live) | ✅ (row), ◻ (RedZone rule, agent's choice) | 2 | RedZone first on Sunday | ◻ |
 | Games show before their streams ("Finding streams…") | ◻ | 2 | Cold start fills home in a few seconds | |
-| Leagues row; Your lists row (replaces the Lists screen) | ✅ | 2 | Tiles open Browse | |
+| Leagues row; Your lists row (replaces the Lists screen) | ✅ | 2 | Tiles open Browse | ◻ |
 | Recent (max 4) | ✅ | 2 | Last plays listed | |
 | Loading screen until games are drawn (cap 15 s) | ◻ | 2 | No empty home on start | |
 | Loading screen on a stale return (scores > 15 min old) | ◻ | 2 | After days away, fresh home | |
 | Home updated quietly while a stream plays | ◻ | 2 | Home current right after Back | |
-| Logos from ESPN, cached | ✅ | 2 | Logos on cards | |
+| Logos from ESPN, cached | ✅ | 2 | Logos on cards | ◻ |
 | Sport photos (upload, focus point, fade sliders) | ◻ | 4 | Photo framed as on the phone | |
 | City photos (Unsplash), Next photo, credit | ◻ | 4 | Photo of the game's city | |
 | Demo games (phone checkbox) | ◻ | 4 | Made-up games fill home | |

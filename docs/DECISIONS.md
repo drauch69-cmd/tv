@@ -10,6 +10,11 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).
+- **Rebuild Phase 2, slice 2: scores and home** (2026-12-16, on lab): ESPN scores (4 leagues, saved for a fast
+  start), home with the featured card, Live games (RedZone first), Leagues, Your lists; "Send a link" panel; Browse per
+  league (Live now / Today / Tomorrow / day 3 / Final, All games, Other); league tags on lists (phone page); logos.
+  Phone page checked against a fake TV in a headless browser; the app itself not tested yet. Not yet: Sources panel,
+  head start, settings import, 24/7 tile, loading screen, recent plays, quick reads.
 - **Rebuild Phase 2, slice 1: lists** (2026-12-16, on lab): add / rename / remove / read lists on the phone page; a
   Your lists row on the TV home; a list screen with Live now / Starting soon / Later; pressing an event plays it. One
   reading queue (paused while finding or playing), data-file recipes, "show more", frame follow, scroll retry; recipes
