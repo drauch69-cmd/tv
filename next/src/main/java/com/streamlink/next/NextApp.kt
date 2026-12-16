@@ -58,8 +58,9 @@ object Graph {
 
     /** The report text the user copies ("What happened?"). */
     fun report(): String {
-        val head = listOf(
+        val head = listOfNotNull(
             "StreamLink Next build ${BuildConfig.VERSION_CODE} (${BuildConfig.CHANNEL}) on Android ${Build.VERSION.RELEASE}",
+            BuildChecks.summary(),
         )
         return ReportText.render(log.currentPlay(), ZoneId.systemDefault(), head)
     }

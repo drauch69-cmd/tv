@@ -71,6 +71,9 @@ button.primary{background:var(--accent);color:var(--bg)}.row{display:flex;flex-w
   <h2>What the TV has learned</h2>
   <div class="card" id="facts"></div>
 
+  <h2>Checks for this build</h2>
+  <div class="card"><div class="msg">Try these on the TV and mark each one. Your answers go into "Copy for Claude".</div><div id="checks"></div></div>
+
   <h2>App</h2>
   <div class="card"><div id="switches"></div><div id="build" class="msg"></div><button id="upd" onclick="update()">Check for updates</button></div>
 </div>
@@ -138,11 +141,19 @@ async function refresh() {
     const j = await (await api('state')).json();
     drawFacts(j.facts);
     drawSwitches(j.switches || {});
+    drawChecks(j.checks || []);
     refreshLists();
     $('build').textContent = 'Build ' + j.build + (j.update ? ' · ' + j.update : '');
     $('upd').textContent = j.updateReady ? 'Install update on TV' : 'Check for updates';
   } catch (e) {}
 }
+const CHECK_TEXT = {pass: 'Pass', fail: 'Fail', unseen: 'Not seen'};
+function drawChecks(list) {
+  $('checks').innerHTML = list.length ? list.map(c => '<div style="border-top:1px solid var(--line);padding:8px 0"><div>' + esc(c.text) + '</div><div>' +
+    Object.keys(CHECK_TEXT).map(k => '<button class="chip' + (c.answer === k ? ' on' : '') + '" onclick="answerCheck(\'' + esc(c.id) + '\', \'' + (c.answer === k ? '' : k) + '\')">' + CHECK_TEXT[k] + '</button>').join('') +
+    '</div></div>').join('') : '<div class="msg">Nothing to check in this build.</div>';
+}
+async function answerCheck(id, answer) { try { const j = await post('check', {id, answer}); drawChecks(j.checks || []); } catch (e) {} }
 function ago(ms) {
   if (!ms) return 'not read yet';
   const m = Math.round((Date.now() - ms) / 60000);

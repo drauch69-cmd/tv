@@ -181,6 +181,11 @@ object PhoneServer {
                 val msg = importSports(r.bytes)
                 json(out, listsJson().put("message", msg))
             }
+            r.method == "POST" && api == "check" -> {
+                val b = body(r)
+                BuildChecks.answer(b.optString("id"), b.optString("answer"))
+                json(out, state())
+            }
             r.method == "GET" && api == "backup" -> send(out, 200, "application/json",
                 com.streamlink.core.store.NextBackup.make(Graph.settings.export(), Graph.facts.export(), System.currentTimeMillis()))
             r.method == "POST" && api == "restore" -> {
@@ -248,6 +253,7 @@ object PhoneServer {
             .put("update", UpdateState.message)
             .put("updateReady", UpdateState.phase == UpdateState.Phase.READY)
             .put("facts", facts)
+            .put("checks", BuildChecks.json())
             .put("switches", JSONObject().apply {
                 SWITCHES.forEach { (k, d) -> put(k, if (k == "demo") com.streamlink.core.DemoGames.on else Graph.settings.bool(k, d)) }
             })
