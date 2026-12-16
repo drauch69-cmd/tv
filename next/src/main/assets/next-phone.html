@@ -536,7 +536,7 @@ async function loadCities() {
     list.forEach(p => $('cityItems').appendChild(cityRow(p)));
   } catch (e) {}
 }
-const SWITCH_TEXT = {demo: 'Demo games: made-up live games to try the home screen (until the app restarts)', head_start: 'Head start: find a game\'s stream while its card is focused', debug_inspect: 'Remote inspection of the hidden browser (for debugging; after a restart)'};
+const SWITCH_TEXT = {tunneling: 'Tunneled playback: smoother video on most TV boxes (turns itself off until restart if it misbehaves)', demo: 'Demo games: made-up live games to try the home screen (until the app restarts)', head_start: 'Head start: find a game\'s stream while its card is focused', debug_inspect: 'Remote inspection of the hidden browser (for debugging; after a restart)'};
 function drawSwitches(s) {
   $('switches').innerHTML = Object.keys(SWITCH_TEXT).map(k => '<div class="fact"><span>' + SWITCH_TEXT[k] + '</span>' +
     '<button class="chip' + (s[k] ? ' on' : '') + '" onclick="setSwitch(\'' + k + '\', ' + !s[k] + ')">' + (s[k] ? 'On' : 'Off') + '</button></div>').join('');

@@ -46,6 +46,8 @@ class Finder(
     private val holder: ViewGroup,
     /** Extra pages of the same site the page offers (its own numbered sources), read just after [onDone]: label to address. */
     private val onPageSources: ((List<Pair<String, String>>) -> Unit)? = null,
+    /** The page has loaded (for the loading screen's steps). */
+    private val onLoaded: (() -> Unit)? = null,
     private val onDone: (StreamSet) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -117,6 +119,7 @@ class Finder(
             if (loaded || done) return
             loaded = true
             Graph.log(Area.FIND, "Page loaded after ${secs()}")
+            try { onLoaded?.invoke() } catch (_: Exception) {}
             if (clickRef != null) return run { main.postDelayed({ clickRow() }, CLICK_SETTLE_MS) }
             for (d in TAP_AT_MS) main.postDelayed({ tap() }, d)
         }

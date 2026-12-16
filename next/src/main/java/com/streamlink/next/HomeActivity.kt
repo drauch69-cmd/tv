@@ -63,7 +63,7 @@ class HomeActivity : Activity() {
         // Top bar
         val title = Ui.text(ctx, "StreamLink", Ui.Type.DISPLAY)
         updateButton = Ui.button(ctx, "Check for updates") { onUpdate() }
-        val bar = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val bar = Ui.markRow(LinearLayout(ctx)).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bar.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         bar.addView(Ui.button(ctx, "Send a link") { toggleSend(true) })
         bar.addView(updateButton, gap())
@@ -111,6 +111,7 @@ class HomeActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (Ui.keepInRow(this, event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_DOWN && send.visibility == View.VISIBLE && Lists.all().isNotEmpty()) {
             toggleSend(false)
             return true
@@ -316,7 +317,7 @@ class HomeActivity : Activity() {
         col.addView(teamLine(g.away, away >= home), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 12) })
         col.addView(teamLine(g.home, home >= away), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(ctx, 8) })
         col.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
-        val bottom = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val bottom = Ui.markRow(LinearLayout(ctx)).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val resume = pick.reason == "continue"
         val watch = Ui.pill(ctx, when { gf.streams.isEmpty() -> "Finding streams…"; resume -> "▶  Continue watching"; else -> "▶  Watch" }) {
             Watch.game(ctx, gf, if (resume) "Continued the last game" else "Picked the featured game")

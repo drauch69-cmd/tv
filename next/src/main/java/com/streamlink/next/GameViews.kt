@@ -167,7 +167,7 @@ object GameTile {
 
     /** A horizontal row that scrolls, for tiles of a fixed width. */
     fun row(ctx: Context): Pair<View, LinearLayout> {
-        val inner = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; clipToPadding = false; setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4)) }
+        val inner = Ui.markRow(LinearLayout(ctx)).apply { orientation = LinearLayout.HORIZONTAL; clipToPadding = false; setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4)) }
         val scroll = android.widget.HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; addView(inner) }
         return scroll to inner
     }

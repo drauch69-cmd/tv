@@ -71,7 +71,7 @@ class BrowseActivity : Activity() {
             setPadding(Ui.dp(ctx, 42), Ui.dp(ctx, 30), Ui.dp(ctx, 42), Ui.dp(ctx, 22))
         }
         // Header: "Leagues" over the sport's name; All games; the re-read box at the right.
-        val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+        val top = Ui.markRow(LinearLayout(ctx)).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
         val titles = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         titles.addView(Ui.text(ctx, if (league == CHANNELS) "Your lists" else "Leagues", Ui.Type.META, Ui.TEXT3))
         title = Ui.text(ctx, if (league == CHANNELS) "24/7 channels" else Sports.label(league).ifEmpty { league }, Ui.Type.DISPLAY).apply {
@@ -156,6 +156,11 @@ class BrowseActivity : Activity() {
             val sideGf = live ?: f?.let { GamePick.nextUp(it.games, now, SIDE_AHEAD_MS) }
             main.post { if (f != null && !isFinishing) { draw(f, lists.count { it.has(league) }); drawSide(sideGf, live != null) } }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (Ui.keepInRow(this, event)) return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

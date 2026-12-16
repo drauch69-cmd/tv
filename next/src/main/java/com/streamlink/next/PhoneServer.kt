@@ -32,7 +32,7 @@ object PhoneServer {
     private const val MAX_BODY = 64 * 1024
     private const val MAX_IMPORT = 60 * 1024 * 1024
     /** Switches the phone page may set, with their defaults. */
-    private val SWITCHES = mapOf("head_start" to true, "debug_inspect" to false, "demo" to false)
+    private val SWITCHES = mapOf("tunneling" to true, "head_start" to true, "debug_inspect" to false, "demo" to false)
     private val pool = Executors.newFixedThreadPool(3)
     @Volatile var port = 0
         private set
@@ -185,6 +185,7 @@ object PhoneServer {
                 // Demo games last until the app restarts (never saved).
                 if (key == "demo") { com.streamlink.core.DemoGames.on = b.optBoolean("on"); Lists.poke() }
                 else Graph.settings.set(key, b.optBoolean("on"))
+                if (key == "tunneling") PlayerActivity.tunnelOffThisRun = false
                 Graph.log(Area.PHONE, "Phone set $key " + if (b.optBoolean("on")) "on" else "off")
                 json(out, state())
             }

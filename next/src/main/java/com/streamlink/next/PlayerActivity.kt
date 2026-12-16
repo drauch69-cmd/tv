@@ -126,6 +126,7 @@ class PlayerActivity : Activity() {
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         status = Ui.text(ctx, "", Ui.Type.TITLE).apply { gravity = Gravity.CENTER; setShadowLayer(8f, 0f, 0f, Color.BLACK) }
         root.addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        buildCover(root)
         buildBar(root)
         pill = Ui.text(ctx, "", Ui.Type.LABEL).apply {
             visibility = View.GONE
@@ -292,7 +293,8 @@ class PlayerActivity : Activity() {
         status.visibility = View.VISIBLE
         finder?.cancel()
         val page = pageUrl
-        finder = Finder(holder, onPageSources = { extra -> pageSourcesFound(page, extra) }) { set -> found(set, onEmpty) }.also { it.find(pageUrl) }
+        showCover(0)
+        finder = Finder(holder, onPageSources = { extra -> pageSourcesFound(page, extra) }, onLoaded = { showCover(1) }) { set -> found(set, onEmpty) }.also { it.find(pageUrl) }
     }
 
     private fun found(set: StreamSet, onEmpty: (() -> Unit)?) {
@@ -308,6 +310,7 @@ class PlayerActivity : Activity() {
                 return switchTo(alt, null)
             }
             status.visibility = View.GONE
+            hideCover()
             return showNoStream()
         }
         // Streams that kept stalling in the last 4 h are tried last.
@@ -381,9 +384,21 @@ class PlayerActivity : Activity() {
         panel.visibility = View.GONE
         status.text = "Starting…"
         status.visibility = View.VISIBLE
+        showCover(2)
         Graph.log(Area.PLAY, "Playing source ${i + 1} of ${sources.size}" + (if (standard) " (standard networking)" else ""))
+        // Tunneled playback (as in Sports, on by default): the video chip syncs sound and picture itself. If it
+        // misbehaves it is off until the app restarts; it never turns itself off for good (the phone switch does).
+        tunneling = Graph.settings.bool("tunneling", true) && !tunnelOffThisRun
+        tunnelStalls.clear()
+        if (tunneling != tunnelLogged) { tunnelLogged = tunneling; Graph.log(Area.PLAY, "Tunneled playback: " + if (tunneling) "on" else "off") }
+        val selector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
+            setParameters(buildUponParameters().setTunnelingEnabled(tunneling))
+        }
         val p = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(FixingDataSource.Factory(network(src.headers))))
+            .setTrackSelector(selector)
+            // Keeps the Wi-Fi (and the box) awake while video plays, released when it stops.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         p.addListener(Listen())
         p.addAnalyticsListener(Loads())
@@ -489,6 +504,7 @@ class PlayerActivity : Activity() {
 
         override fun onRenderedFirstFrame() {
             status.visibility = View.GONE
+            hideCover()
             main.removeCallbacks(stallCheck)
             if (!pictureSeen) {
                 pictureSeen = true
@@ -503,10 +519,26 @@ class PlayerActivity : Activity() {
         }
 
         override fun onPlaybackStateChanged(state: Int) {
-            if (!pictureSeen) return
+            if (!pictureSeen) {
+                if (state == Player.STATE_READY && tunnelEngaged()) {
+                    main.removeCallbacks(firstFrameCheck)
+                    main.postDelayed(firstFrameCheck, TUNNEL_FIRST_FRAME_MS)
+                }
+                return
+            }
             when (state) {
                 Player.STATE_BUFFERING -> {
                     main.removeCallbacks(stallCheck)
+                    // Stalling twice in 30 s with 6+ s of video already downloaded: the tunneled path, not the network.
+                    player?.takeIf { tunnelEngaged() }?.let { pl ->
+                        val ahead = pl.bufferedPosition - pl.currentPosition
+                        if (ahead >= 6_000) {
+                            val t = now()
+                            tunnelStalls.removeAll { t - it > 30_000 }
+                            tunnelStalls.add(t)
+                            if (tunnelStalls.size >= 2) return retryWithoutTunneling("keeps stalling with ${ahead / 1000} s of video downloaded")
+                        }
+                    }
                     if (storm.note(now())) {
                         sources.getOrNull(index)?.let { Graph.facts.put(Facts.BAD_SOURCE, badKey(it.url), "1") }
                         return problem(Failure.STALL_STORM, "${storm.count()} stalls within a minute; this stream is tried last for 4 h")
@@ -537,6 +569,8 @@ class PlayerActivity : Activity() {
 
         override fun onPlayerError(error: PlaybackException) {
             main.removeCallbacks(stallCheck)
+            // Decoder or sound errors before the first picture with tunneling on: try once more with it off.
+            if (tunnelEngaged() && !pictureSeen && error.errorCode in TUNNEL_SUSPECTS) return retryWithoutTunneling(error.errorCodeName)
             val http = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
             val secure = generateSequence<Throwable>(error) { it.cause }.any { it is SSLException }
             val group = when (val c = error.errorCode) {
@@ -559,6 +593,26 @@ class PlayerActivity : Activity() {
             } else null
             problem(f, error.errorCodeName + (if (http != null) " $http" else ""), http, steps)
         }
+    }
+
+    // ---- tunneled playback safety net ----
+
+    private var tunneling = false
+    private var tunnelLogged: Boolean? = null
+    private val tunnelStalls = ArrayList<Long>()
+
+    private fun tunnelEngaged() = tunneling && player?.isTunnelingEnabled == true
+
+    /** Playing, but no picture ever appeared: a known tunneling problem on some boxes. */
+    private val firstFrameCheck = Runnable {
+        if (tunnelEngaged() && !pictureSeen && player?.isPlaying == true) retryWithoutTunneling("no picture ${TUNNEL_FIRST_FRAME_MS / 1000} s after the video was ready")
+    }
+
+    private fun retryWithoutTunneling(why: String) {
+        tunnelOffThisRun = true
+        main.removeCallbacks(firstFrameCheck)
+        Graph.log(Area.PLAY, "Tunneled playback misbehaved ($why); off until the app restarts, trying again")
+        play(index)
     }
 
     private fun onStall() {
@@ -611,7 +665,7 @@ class PlayerActivity : Activity() {
                 val up = Net.internetUp()
                 main.postDelayed({ if (!isDestroyed) effects(brain.on(Event.Connection(up, now()), facts())) }, if (up) 0 else 5_000)
             }
-            Effect.ShowNoWorkingStream -> { releasePlayer(); status.visibility = View.GONE; showNoStream() }
+            Effect.ShowNoWorkingStream -> { releasePlayer(); status.visibility = View.GONE; hideCover(); showNoStream() }
         }
     }
 
@@ -796,6 +850,97 @@ class PlayerActivity : Activity() {
         showBar()
     }
 
+    // ---- the loading screen, as in Sports: the list or site, the game, three steps, Cancel / Show details ----
+
+    private lateinit var cover: FrameLayout
+    private lateinit var coverSub: TextView
+    private lateinit var coverTitle: TextView
+    private lateinit var coverSteps: LinearLayout
+    private lateinit var coverText: TextView
+    private lateinit var coverDetails: TextView
+    private var coverStage = -1
+
+    private fun buildCover(root: FrameLayout) {
+        val ctx = this
+        cover = FrameLayout(ctx).apply { setBackgroundColor(Ui.BG); visibility = View.GONE; isClickable = true }
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        coverSub = Ui.text(ctx, "", Ui.Type.META, Ui.TEXT2).apply { gravity = Gravity.CENTER }
+        coverTitle = Ui.text(ctx, "", Ui.Type.DISPLAY).apply { textSize = 30f; gravity = Gravity.CENTER; setPadding(Ui.dp(ctx, 40), 0, Ui.dp(ctx, 40), 0) }
+        coverSteps = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val hint = Ui.text(ctx, "Usually ready in under 10 seconds", Ui.Type.META, Ui.TEXT3)
+        coverText = Ui.text(ctx, "", Ui.Type.META, Ui.TEXT2).apply { gravity = Gravity.CENTER; visibility = View.GONE; setPadding(Ui.dp(ctx, 40), 0, Ui.dp(ctx, 40), 0) }
+        coverDetails = Ui.button(ctx, "Show details") {
+            val show = coverText.visibility != View.VISIBLE
+            coverText.visibility = if (show) View.VISIBLE else View.GONE
+            coverDetails.text = if (show) "Hide details" else "Show details"
+            if (show) fillDetails()
+        }
+        val buttons = Ui.row(ctx, 12, Ui.button(ctx, "Cancel") { finish() }, coverDetails)
+        fun gap(dp: Int) = LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, dp) }
+        col.addView(coverSub)
+        col.addView(coverTitle, gap(4))
+        col.addView(coverSteps, gap(26))
+        col.addView(hint, gap(26))
+        col.addView(buttons, gap(26))
+        col.addView(coverText, gap(18))
+        cover.addView(col, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        root.addView(cover, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    /** Shows the loading screen at [stage] (0 opening the page, 1 finding the stream, 2 starting the video); only before the first picture. */
+    private fun showCover(stage: Int) {
+        if (pictureSeen) return
+        val host = Uri.parse(pageUrl).host?.removePrefix("www.") ?: ""
+        coverSub.text = host
+        coverTitle.text = title.ifBlank { host.ifBlank { "StreamLink" } }
+        status.visibility = View.GONE
+        if (stage != coverStage) { coverStage = stage; drawSteps(stage) }
+        if (coverText.visibility == View.VISIBLE) fillDetails()
+        if (cover.visibility != View.VISIBLE) {
+            cover.visibility = View.VISIBLE
+            // OK lands on Show details, never Cancel: an impatient press must not stop the stream.
+            coverDetails.requestFocus()
+        }
+    }
+
+    private fun hideCover() {
+        if (cover.visibility != View.VISIBLE) return
+        cover.visibility = View.GONE
+        coverText.visibility = View.GONE
+        coverDetails.text = "Show details"
+        coverStage = -1
+    }
+
+    /** The details: this play's last report lines. */
+    private fun fillDetails() {
+        coverText.text = Graph.log.currentPlay().takeLast(6).joinToString("\n") { it.text }
+    }
+
+    private fun drawSteps(active: Int) {
+        val ctx = this
+        coverSteps.removeAllViews()
+        listOf("Opening page", "Finding the stream", "Starting video").forEachIndexed { i, n ->
+            if (i > 0) coverSteps.addView(View(ctx).apply { setBackgroundColor(if (i <= active) Ui.ACCENT else Ui.BADGE) },
+                LinearLayout.LayoutParams(Ui.dp(ctx, 52), Ui.dp(ctx, 2)).apply { bottomMargin = Ui.dp(ctx, 22) })
+            val c = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            val circle = Ui.text(ctx, if (i < active) "✓" else "", Ui.Type.LABEL, Ui.BG).apply {
+                gravity = Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    when {
+                        i < active -> setColor(Ui.ACCENT)
+                        i == active -> setStroke(Ui.dp(ctx, 2), Ui.ACCENT)
+                        else -> setStroke(Ui.dp(ctx, 2), Ui.BADGE)
+                    }
+                }
+            }
+            c.addView(circle, LinearLayout.LayoutParams(Ui.dp(ctx, 25), Ui.dp(ctx, 25)))
+            c.addView(Ui.text(ctx, n, if (i == active) Ui.Type.LABEL else Ui.Type.META).apply { gravity = Gravity.CENTER; letterSpacing = 0f },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 7) })
+            coverSteps.addView(c, LinearLayout.LayoutParams(Ui.dp(ctx, 140), -2))
+        }
+    }
+
     /** The bottom bar in Sports' look: a dark fade, a LIVE badge with the site, the game in large type, then the buttons. */
     private fun buildBar(root: FrameLayout) {
         val ctx = this
@@ -911,7 +1056,7 @@ class PlayerActivity : Activity() {
         }.toMutableList<View>()
         if (set.more > 0) cells.add(Ui.text(ctx, "+${set.more} more", Ui.Type.META, Ui.TEXT2).apply { gravity = Gravity.CENTER })
         cells.chunked(2).forEach { pair ->
-            val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            val r = Ui.markRow(LinearLayout(ctx)).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEachIndexed { i, v ->
                 r.addView(v, LinearLayout.LayoutParams(Ui.dp(ctx, 190), -2).apply { if (i > 0) marginStart = Ui.dp(ctx, 10) })
             }
@@ -931,6 +1076,9 @@ class PlayerActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // The loading screen has its own buttons (Cancel, Show details): keys go to them as usual.
+        if (cover.visibility == View.VISIBLE) return super.dispatchKeyEvent(event)
+        if (bar.visibility == View.VISIBLE && Ui.keepInRow(this, event)) { showBar(); return true }
         if (event.action == KeyEvent.ACTION_DOWN && panel.visibility != View.VISIBLE) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { playPause(); return true }
@@ -945,6 +1093,7 @@ class PlayerActivity : Activity() {
 
     private fun releasePlayer() {
         main.removeCallbacks(stallCheck)
+        main.removeCallbacks(firstFrameCheck)
         main.removeCallbacks(keeper)
         player?.let { view.player = null; it.release() }
         player = null
@@ -973,5 +1122,17 @@ class PlayerActivity : Activity() {
         const val SMOOTH_MS = 20_000L
         private const val DELAY_CHOICE = -100
         const val BEHIND_AGAIN_MS = 120_000L
+        const val TUNNEL_FIRST_FRAME_MS = 8_000L
+        /** Set when tunneled playback misbehaved; off until the app restarts (never saved). */
+        @Volatile var tunnelOffThisRun = false
+        private val TUNNEL_SUSPECTS = setOf(
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+        )
     }
 }

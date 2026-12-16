@@ -101,7 +101,7 @@ object Ui {
         setPadding(p, p, p, p)
     }
 
-    fun row(ctx: Context, gapDp: Int = 16, vararg views: View): LinearLayout = LinearLayout(ctx).apply {
+    fun row(ctx: Context, gapDp: Int = 16, vararg views: View): LinearLayout = markRow(LinearLayout(ctx)).apply {
         orientation = LinearLayout.HORIZONTAL
         views.forEachIndexed { i, v ->
             addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -162,4 +162,37 @@ object Ui {
     /** The side card's fade: dark at the bottom (under the text), clear at the top. */
     fun photoFadeUp(): GradientDrawable = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(
         FADE, 0xF014181E.toInt(), 0xD814181E.toInt(), 0xA014181E.toInt(), 0x5014181E, 0x1014181E, 0x0014181E))
+
+    // ---- rows keep the focus: left/right at either end of a row stays put (user, 2026-12-16) ----
+
+    private val rows: MutableSet<View> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
+
+    /** Marks [v] as a row of cards or buttons: left/right never leaves it for another row's card. */
+    fun <T : View> markRow(v: T): T { synchronized(rows) { rows.add(v) }; return v }
+
+    /**
+     * Call first in an Activity's dispatchKeyEvent. True (the key is used up) when left/right would move the focus
+     * out of the marked row it is in, so it stays on the last card instead of landing in another row.
+     */
+    fun keepInRow(act: android.app.Activity, e: android.view.KeyEvent): Boolean {
+        val dir = when (e.keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+            else -> return false
+        }
+        if (e.action != android.view.KeyEvent.ACTION_DOWN) return false
+        val f = act.currentFocus ?: return false
+        var row: View? = null
+        var p = f.parent
+        while (p is View) {
+            if (synchronized(rows) { p in rows }) { row = p; break }
+            p = p.parent
+        }
+        val r = row ?: return false
+        val root = act.window.decorView as? android.view.ViewGroup ?: return false
+        val next = android.view.FocusFinder.getInstance().findNextFocus(root, f, dir) ?: return true
+        var q: android.view.ViewParent? = next.parent
+        while (q is View) { if (q === r) return false; q = q.parent }
+        return true
+    }
 }
