@@ -72,6 +72,15 @@ class ScoreMatchCacheTest {
         }
     }
 
+    @Test fun forLeaguesIsStableAndFiltered() {
+        val src = games()
+        val x = GameViews.forLeagues(src, setOf("nfl", "nba"))
+        assertSame(x, GameViews.forLeagues(src, setOf("nba", "nfl")))
+        assertEquals(listOf("1", "2", "3", "4"), x.map { it.id })
+        assertSame(src, GameViews.forLeagues(src, emptySet()))
+        assertNotSame(x, GameViews.forLeagues(games(), setOf("nfl", "nba"))) // another source instance
+        assertSame(GameViews.window(src, base, base + 5 * hour), GameViews.window(src, base, base + 5 * hour))
+    }
 
 
     @Test fun savedAnswersRoundTripAndMatchTheSame() {

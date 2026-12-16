@@ -18,14 +18,51 @@ class RankingTest {
     private val nyg = ts("New York Giants", "Giants", "NYG", "New York", "Giants")
     private val gWsh = Game("1", "nfl", at("2026-11-19T20:00:00Z"), "pre", "", 0, "", nyg, wsh, "")
 
+    private fun item(title: String, url: String, start: Long? = null) = ListItem(title, "", url, start, "", "", false, null)
     private fun list(id: String, rank: Int? = null) = SavedList(id, "List $id", "https://$id.example", setOf("nfl"), rank)
     private fun ranks(ls: List<SavedList>) = ls.map { it.rank }
 
+    private fun lists() = listOf(
+        list("a") to listOf(item("Commanders vs Giants", "https://a.example/1"), item("Mystery vs A", "https://a.example/m")),
+        list("b") to listOf(item("Giants at Commanders", "https://b.example/1"), item("Mystery vs B", "https://b.example/m")),
+        list("c") to listOf(item("Commanders vs Giants HD", "https://c.example/1")),
+    )
 
+    private fun build(order: List<String>?) = GameFolders.build("nfl", listOf(gWsh), lists(), now, zone, order)
 
+    @Test fun noOrderKeepsSavedOrder() {
+        val f = build(null)
+        assertEquals(listOf("a", "b", "c"), f.games.single().streams.map { it.listId })
+        assertEquals(listOf("a", "b"), f.other.map { it.listId })
+        assertEquals(f, GameFolders.build("nfl", listOf(gWsh), lists(), now, zone))
+        assertEquals(f, build(emptyList()))
+    }
 
+    @Test fun gameStreamsFollowTheRanking() {
+        assertEquals(listOf("c", "a", "b"), build(listOf("c", "a", "b")).games.single().streams.map { it.listId })
+        assertEquals(listOf("b", "c", "a"), build(listOf("b", "c", "a")).games.single().streams.map { it.listId })
+        assertEquals(listOf("b", "a"), build(listOf("b", "c", "a")).other.map { it.listId })
+        // lists missing from the order go last, in saved order
+        assertEquals(listOf("c", "a", "b"), build(listOf("c")).games.single().streams.map { it.listId })
+    }
 
+    @Test fun betterRankWinsADuplicateAddress() {
+        val ls = listOf(
+            list("a") to listOf(item("Commanders vs Giants", "https://x.example/e")),
+            list("b") to listOf(item("Commanders vs Giants", "https://x.example/e/")),
+        )
+        assertEquals(listOf("b"), GameFolders.build("nfl", listOf(gWsh), ls, now, zone, listOf("b", "a")).games.single().streams.map { it.listId })
+    }
 
+    @Test fun alwaysOnFollowsTheRanking() {
+        val old = now - 3 * 24 * 3_600_000L
+        val ls = listOf(
+            list("a") to listOf(item("Channel A", "https://a.example/ch", old)),
+            list("b") to listOf(item("Channel B", "https://b.example/ch", old), item("Live game", "https://b.example/g", now)),
+        )
+        assertEquals(listOf("a", "b"), AlwaysOn.collect(ls, now).map { it.listId })
+        assertEquals(listOf("b", "a"), AlwaysOn.collect(ls, now, listOf("b", "a")).map { it.listId })
+    }
 
     @Test fun orderIsRankedThenUnrankedInSavedOrder() {
         val ls = listOf(list("a"), list("b", 2), list("c"), list("d", 1))

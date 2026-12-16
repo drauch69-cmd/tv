@@ -178,3 +178,6 @@ class CacheMemo<T : Any> {
     @Synchronized fun put(id: String, value: T) { map[id] = value }
     @Synchronized fun invalidate(id: String) { map.remove(id) }
 }
+
+/** The last successful read of a list and when it happened. */
+data class CachedList(val result: ListResult, val readAt: Long)

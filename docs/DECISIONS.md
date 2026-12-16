@@ -6,7 +6,7 @@ Newest open items first. When an item closes, move it to "Decisions" (or delete 
 ## Open items
 - **Rebuild Phase 0** (2026-12-16, user's go): done in this session: plan + gates (`docs/rebuild/PLAN.md`), feature
   checklist (`docs/rebuild/CHECKLIST.md`), sample rules (`docs/rebuild/SAMPLES.md`; the repo is public, so only
-  sanitized fixtures), `:core` module (208 tests, run locally with `gradle -p core test`; CI runs `:core:test`), JS
+  sanitized fixtures), `:core` module (362 tests, run locally with `gradle -p core test`; CI runs `:core:test`), JS
   harnesses in CI (`harnesses` job). Sports and the Lab app are unchanged (Lab's code is the same; only the build adds
   `:core`). Next: Phase 1, the Next skeleton (plays a sent link) in a new `:next` app module; `lab` switches its
   release from the old Lab app to Next when the skeleton is ready (user's OK first: it replaces the Lab app on the TV).

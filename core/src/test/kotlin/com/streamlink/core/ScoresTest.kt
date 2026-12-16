@@ -78,6 +78,17 @@ class ScoresTest {
         assertEquals("", g.broadcast)
     }
 
+    @Test fun readsTeamLogosAndStatusText() {
+        val home = """{"homeAway":"home","score":"21","team":{"displayName":"New York Giants","shortDisplayName":"Giants","abbreviation":"NYG","location":"New York","name":"Giants","logo":"https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/nyg.png"}}"""
+        val away = """{"homeAway":"away","score":"24","team":{"displayName":"Washington Commanders","shortDisplayName":"Commanders","abbreviation":"WSH","location":"Washington","name":"Commanders","logo":"http://insecure.example/wsh.png"}}"""
+        val g = ScoreParse.parse(feed(jEvent("1", "2026-11-16T18:00Z", "in", "8:42 - 3rd", "$home,$away")), "nfl").single()
+        assertEquals("https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/nyg.png", g.home.logo)
+        assertEquals("", g.away.logo) // only https addresses are used
+        assertEquals("Q3 · 8:42", ScoreText.status(g))
+        assertEquals("24", ScoreText.points(g.away))
+        assertEquals(null, ScoreText.status(g.copy(state = "pre")))
+        assertEquals("Final", ScoreText.status(g.copy(state = "post", shortDetail = "")))
+    }
 
     @Test fun badJsonGivesEmpty() {
         assertEquals(emptyList<Game>(), ScoreParse.parse("not json at all", "nfl"))
@@ -183,10 +194,43 @@ class ScoresTest {
 
     private fun live() = game("1", "nfl", wsh, nyg, state = "in", detail = "Q3 - 8:42", period = 3, clock = "8:42", bc = "Prime Video")
 
+    @Test fun liveText() {
+        val g = live()
+        assertEquals("WSH 24 – NYG 21 · Q3 8:42", ScoreText.rowLine(g))
+        assertEquals(listOf("Commanders 24 – Giants 21", "Q3 · 8:42", "3-5-1 · 5-3-1 · Prime Video"), ScoreText.cardLines(g))
+    }
 
+    @Test fun halftimeText() {
+        val g = live().copy(shortDetail = "Halftime", period = 2, clock = "0:00")
+        assertEquals("WSH 24 – NYG 21 · Half", ScoreText.rowLine(g))
+        assertEquals("Halftime", ScoreText.cardLines(g)[1])
+    }
 
+    @Test fun finalText() {
+        val g = live().copy(state = "post", shortDetail = "Final", broadcast = "")
+        assertEquals("Final · WSH 24 – NYG 21", ScoreText.rowLine(g))
+        assertEquals(listOf("Commanders 24 – Giants 21", "Final", "3-5-1 · 5-3-1"), ScoreText.cardLines(g))
+        assertEquals("Final/OT · WSH 24 – NYG 21", ScoreText.rowLine(g.copy(shortDetail = "Final/OT")))
+    }
 
+    @Test fun liveTextUsesPeriodAndClockNotEspnWording() {
+        val g = live().copy(shortDetail = "8:42 - 3rd")
+        assertEquals("WSH 24 – NYG 21 · Q3 8:42", ScoreText.rowLine(g))
+        assertEquals("Q3 · 8:42", ScoreText.cardLines(g)[1])
+        assertEquals("End of 3rd", ScoreText.cardLines(g.copy(shortDetail = "End of 3rd", clock = "0:00"))[1])
+        assertEquals("WSH 24 – NYG 21 · OT 4:10", ScoreText.rowLine(g.copy(period = 5, clock = "4:10")))
+    }
 
+    @Test fun preText() {
+        val g = live().copy(state = "pre", shortDetail = "11/22 - 7:15 PM EST")
+        assertNull(ScoreText.rowLine(g))
+        val ct = java.time.ZoneId.of("America/Chicago")
+        val kick = "Kickoff " + java.time.format.DateTimeFormatter.ofPattern("EEE h:mm a").format(java.time.Instant.ofEpochMilli(g.startMillis).atZone(ct))
+        assertEquals(listOf("Commanders (3-5-1) at Giants (5-3-1)", kick, "Prime Video"), ScoreText.cardLines(g, ct))
+        val bare = g.copy(away = g.away.copy(record = ""), home = g.home.copy(record = ""), broadcast = "")
+        assertEquals(listOf("Commanders at Giants", kick), ScoreText.cardLines(bare, ct))
+        assertNotNull(ScoreText.cardLines(bare))
+    }
 
     // ---- NBA ----
 
@@ -195,7 +239,37 @@ class ScoresTest {
     private val bos = ts("Boston Celtics", "Celtics", "BOS", "Boston", "Celtics")
     private val den = ts("Denver Nuggets", "Nuggets", "DEN", "Denver", "Nuggets")
 
+    @Test fun parsesNbaScoreboardSportsBranch() {
+        val json = feed(jEvent("501", "2026-11-18T00:30Z", "in", "8:42 - 3rd",
+            jTeam("away", "Boston Celtics", "Celtics", "BOS", "Boston", "Celtics", "88", "9-2") + "," +
+                jTeam("home", "Los Angeles Lakers", "Lakers", "LAL", "Los Angeles", "Lakers", "85", "7-4")))
+        val g = ScoreParse.parse(json, "nba").single()
+        assertEquals("nba", g.league)
+        assertEquals("in", g.state)
+        assertEquals("LAL", g.home.abbr)
+        assertEquals("Los Angeles", g.home.location)
+        assertEquals("Celtics", g.away.nickname)
+        assertEquals("BOS 88 – LAL 85 · Q3 8:42", ScoreText.rowLine(g))
+        assertEquals("Halftime", ScoreText.cardLines(g.copy(shortDetail = "Halftime", period = 2, clock = "0.0"))[1])
+        assertEquals("BOS 88 – LAL 85 · OT 2:10", ScoreText.rowLine(g.copy(period = 5, clock = "2:10")))
+        val pre = g.copy(state = "pre", period = 0)
+        assertEquals("Tip-off", ScoreText.cardLines(pre)[1].substringBefore(' '))
+    }
 
+    @Test fun collegeBasketballHalvesAndOvertime() {
+        val json = feed(jEvent("601", "2026-11-20T03:00Z", "in", "8:42 - 2nd Half",
+            jTeam("away", "Manhattan Jaspers", "Jaspers", "MAN", "Manhattan", "Jaspers", "51", "2-1") + "," +
+                jTeam("home", "Miami Hurricanes", "Hurricanes", "MIA", "Miami", "Hurricanes", "60", "3-0")))
+        val g = ScoreParse.parse(json, "cbb").single().copy(period = 2, clock = "8:42")
+        assertEquals("cbb", g.league)
+        // "2nd Half" in ESPN's text is play, not the break
+        assertEquals("MAN 51 – MIA 60 · H2 8:42", ScoreText.rowLine(g))
+        assertEquals("MAN 51 – MIA 60 · H1 3:10", ScoreText.rowLine(g.copy(period = 1, clock = "3:10", shortDetail = "3:10 - 1st Half")))
+        assertEquals("MAN 51 – MIA 60 · Half", ScoreText.rowLine(g.copy(shortDetail = "Halftime", period = 1, clock = "0.0")))
+        assertEquals("MAN 51 – MIA 60 · OT 1:05", ScoreText.rowLine(g.copy(period = 3, clock = "1:05", shortDetail = "1:05 - OT")))
+        assertEquals("MAN 51 – MIA 60 · 2OT 0:30", ScoreText.rowLine(g.copy(period = 4, clock = "0:30", shortDetail = "0:30 - 2OT")))
+        assertEquals("Tip-off", ScoreText.cardLines(g.copy(state = "pre", period = 0))[1].substringBefore(' '))
+    }
 
     @Test fun nbaTeamNamesMatch() {
         val games = listOf(game("n1", "nba", bos, lalS), game("n2", "nba", den, lacS))
@@ -224,6 +298,30 @@ class ScoresTest {
                          away: String, home: String) =
         """{"id":"$id","date":"$date","competitions":[{"competitors":[$away,$home]}],"status":{"displayClock":"$clock","period":$period,"type":{"state":"$state","name":"X","shortDetail":"$detail"}}}"""
 
+    @Test fun parsesNbaScoreboard() {
+        val json = feed(
+            nbaEvent("1", "2026-11-18T00:30Z", "in", "8:42 - 3rd", 3, "8:42",
+                jTeam("away", "Charlotte Hornets", "Hornets", "CHA", "Charlotte", "Hornets", "80", "5-9"),
+                jTeam("home", "Los Angeles Lakers", "Lakers", "LAL", "Los Angeles", "Lakers", "88", "10-4")),
+            nbaEvent("2", "2026-11-17T23:00Z", "post", "Final", 4, "0.0",
+                jTeam("away", "Toronto Raptors", "Raptors", "TOR", "Toronto", "Raptors", "101"),
+                jTeam("home", "New York Knicks", "Knicks", "NY", "New York", "Knicks", "99")),
+            nbaEvent("3", "2026-11-18T02:00Z", "pre", "11/17 - 9:00 PM EST", 0, "0:00",
+                jTeam("away", "Phoenix Suns", "Suns", "PHX", "Phoenix", "Suns"),
+                jTeam("home", "Utah Jazz", "Jazz", "UTA", "Utah", "Jazz")),
+        )
+        val games = ScoreParse.parse(json, "nba")
+        assertEquals(3, games.size)
+        assertEquals(listOf("in", "post", "pre"), games.map { it.state })
+        assertEquals("nba", games[0].league)
+        assertEquals(3, games[0].period)
+        assertEquals("88", games[0].home.score)
+        assertEquals("Final", games[1].shortDetail)
+        assertEquals("pre", games[2].state)
+        assertEquals("CHA 80 – LAL 88 · Q3 8:42", ScoreText.rowLine(games[0]))
+        assertEquals("Final · TOR 101 – NY 99", ScoreText.rowLine(games[1]))
+        assertNull(ScoreText.rowLine(games[2]))
+    }
 
     @Test fun nbaMatchesByTeamNames() {
         val games = listOf(
@@ -266,5 +364,17 @@ class ScoresTest {
         assertEquals("1", ScoreMatch.find("Los Angeles vs Chicago", null, mixed)?.id)
     }
 
+    @Test fun nbaStatusText() {
+        val g = game("1", "nba", cha, lal, state = "in", detail = "8:42 - 3rd", period = 3, clock = "8:42")
+        assertEquals("CHA 80 – LAL 88 · Q3 8:42", ScoreText.rowLine(g))
+        assertEquals("Q3 · 8:42", ScoreText.cardLines(g)[1])
+        assertEquals("CHA 80 – LAL 88 · Half", ScoreText.rowLine(g.copy(shortDetail = "Halftime", period = 2, clock = "0.0")))
+        assertEquals("CHA 80 – LAL 88 · OT 2:10", ScoreText.rowLine(g.copy(period = 5, clock = "2:10", shortDetail = "2:10 - OT")))
+        assertEquals("OT · 2:10", ScoreText.cardLines(g.copy(period = 5, clock = "2:10"))[1])
+        assertEquals("CHA 80 – LAL 88 · 2OT 0:45", ScoreText.rowLine(g.copy(period = 6, clock = "0:45")))
+        assertEquals("CHA 80 – LAL 88 · 3OT", ScoreText.rowLine(g.copy(period = 7, clock = "")))
+        // football unchanged
+        assertEquals("OT 4:10", ScoreText.rowLine(live().copy(period = 5, clock = "4:10"))!!.substringAfter("· "))
+    }
 
 }

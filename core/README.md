@@ -19,7 +19,11 @@ Nothing in the Sports app uses this module: Sports keeps its own copies until Ne
 | `log` | `EventLog` (one log, area tags, pinned lines), `ReportText`, `Redact` (addresses out for "Copy for Claude") | New, tested |
 | `store` | `FactStore` (every learned fact: kind, expiry, cap, forget), `Settings` (one versioned document with migrations, backup import) | New, tested |
 | `recipes` | `RecipeBook` (checks `recipes.json`; bad file refused, last good copy kept) | New, tested |
+| (top level, batch 2) | Ported from Sports, singletons replaced by parameters (games passed in, offline marks as a function, Timing's line to a `sink`): `ListModel`, `ScoreStatus`, `ScoreText`, `Games` (folders, Live games, 24/7), `FeaturedPick`, `HomeFeed`, `HomeModel`, `HomeFinding`, `GamePick`, `GameTiles`, `ListSections`, `ListText`, `SportsText`, `Timing`, `UpdateLogic`, `FeedRecipe`, `ListReadLogic`, `LiveWindow`, `DemoGames`, `MiniJson` | Ported with their Sports tests (tests of Sports-only parts left out) |
 | (top level) | Ported from Sports as is: stream address rules (`StreamUrls`, `Headers`, `StreamModel`), ESPN parsing and matching (`ScoreModel`), dates (`DateGuess`), PNG unwrapping (`PngPixels`, `PngText`, `MediaBytes`), list/site helpers (`SavedListModel`, `SiteKey`, `ChannelFilter`, `ListAddress`), looks (`LookRules`, `PhotoFade`, `CityPhotoRules`), `CrashText`, `HostCheck`, `StallStorm`, `EarlyFinish`, `NetBlock`, `SourceMerge`, `UrlText` | Ported with their Sports tests |
+
+Not yet ported (need untangling from Android code first): the recipe parser (`ListRecipes`), `BackupLogic`, `AutoSwitch`,
+`Refusal`, `SiteHabits`, `ServerMemory`/`LastAddress` (become `FactStore` kinds), `SiteHealth`/`SiteMoves`.
 
 ## Rules
 
