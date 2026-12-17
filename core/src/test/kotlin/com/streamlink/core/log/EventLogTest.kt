@@ -48,4 +48,19 @@ class EventLogTest {
         assertEquals(plain, Redact.addresses(plain))
         assertEquals("Opening <address 1: site.example.st>", Redact.addresses("Opening site.example.st", keepHosts = true))
     }
+
+    @Test fun crashLinesKeepCodeNamesButNotHosts() {
+        val crash = "Crash: java.lang.IllegalStateException: no source\n" +
+            "at com.streamlink.core.rescue.PlayerBrain.step(PlayerBrain.kt:88)\n" +
+            "Caused by: java.net.UnknownHostException: Unable to resolve host \"cdn.example.st\"\n" +
+            "at kotlin.Result.getOrThrow(Result.kt:12)"
+        val out = Redact.addresses(crash)
+        assertEquals(crash.replace("cdn.example.st", "<address 1>"), out)
+        // Settings and asset file names stay readable.
+        assertEquals("Loaded settings.json and next-nudge.js", Redact.addresses("Loaded settings.json and next-nudge.js"))
+        // Short real sites under a code-like first word are still hidden.
+        assertEquals("Opening <address 1> and <address 2>", Redact.addresses("Opening android.com and org.example"))
+        // A host with a path is never mistaken for code.
+        assertEquals("Stream <address 1>", Redact.addresses("Stream com.example.st/live/index.m3u8"))
+    }
 }

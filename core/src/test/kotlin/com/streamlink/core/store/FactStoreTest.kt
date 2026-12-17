@@ -1,6 +1,7 @@
 package com.streamlink.core.store
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -55,8 +56,18 @@ class FactStoreTest {
         assertEquals("Site habits", s.label("habit"))
     }
 
-    @Test(expected = IllegalArgumentException::class) fun unknownKindIsAProgrammingError() {
-        store().put("nope", "a", "1")
+    @Test fun unknownKindIsSkippedAndReportedNotACrash() {
+        val problems = mutableListOf<String>()
+        val slot = MemorySlot()
+        val s = FactStore(slot, kinds, { problems.add(it) }) { now }
+        assertEquals(false, s.put("nope", "a", "1"))
+        assertEquals(null, s.get("nope", "a"))
+        assertEquals(1, problems.size)
+        assertTrue(problems[0].contains("\"nope\""))
+        assertEquals(null, slot.read())
+        // Known kinds still save as before.
+        assertEquals(true, s.put("habit", "a.example", "1"))
+        assertEquals("1", s.get("habit", "a.example"))
     }
 
     @Test fun backupRoundTripReplacesEverything() {

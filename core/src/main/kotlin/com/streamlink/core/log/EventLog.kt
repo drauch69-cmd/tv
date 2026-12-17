@@ -89,8 +89,29 @@ object Redact {
         }
         // One pass over both shapes, so a kept host in a replacement is never redacted again.
         return ANY.replace(text) { m ->
-            if (URL.matches(m.value)) mark(m.value, hostOf(m.value)) else mark("host:" + m.value, m.value.substringBefore('/'))
+            when {
+                URL.matches(m.value) -> mark(m.value, hostOf(m.value))
+                isCodeName(m.value) -> m.value
+                else -> mark("host:" + m.value, m.value.substringBefore('/'))
+            }
         }
+    }
+
+    /** Code roots that crash lines start with ("java.lang.IllegalStateException", "com.streamlink.core.rescue.PlayerBrain.step"). */
+    private val CODE_ROOTS = setOf("java", "javax", "kotlin", "kotlinx", "android", "androidx", "dalvik", "libcore", "sun", "com", "org")
+    /** File endings in crash lines and log text ("PlayerBrain.kt", "facts.json"); none of them is a real web ending. */
+    private val FILE_ENDINGS = setOf("kt", "kts", "java", "json", "js", "html", "xml", "txt", "png", "jpg", "m3u8", "mpd")
+
+    /**
+     * A code or file name that only looks like a host. Crash lines are full of them, and blanking them made the crash
+     * unreadable. A two-part name under a code root ("android.com") still counts as a host unless it has a capital
+     * letter ("kotlin.Result"), so short real sites stay hidden.
+     */
+    private fun isCodeName(match: String): Boolean {
+        if ('/' in match) return false
+        val labels = match.split('.')
+        if (labels.last().lowercase() in FILE_ENDINGS) return true
+        return labels.first() in CODE_ROOTS && (labels.size >= 3 || match.any { it.isUpperCase() })
     }
 
     private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore(':')

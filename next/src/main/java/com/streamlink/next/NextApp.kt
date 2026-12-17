@@ -53,7 +53,7 @@ object Graph {
     fun init(ctx: Context) {
         app = ctx.applicationContext
         settings = Settings(FileSlot(File(app.filesDir, "settings.json")))
-        facts = FactStore(FileSlot(File(app.filesDir, "facts.json")), FACT_KINDS)
+        facts = FactStore(FileSlot(File(app.filesDir, "facts.json")), FACT_KINDS, onProblem = { log.addOnce("fact-kind:$it", Area.APP, it) })
         settings.loadNote?.let { log.add(Area.APP, it) }
     }
 

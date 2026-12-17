@@ -4,6 +4,16 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Core review fixes** (2026-12-17, user's "go" on an outside review of the core rules module). Done, tests pass
+  locally: (1) `Redact` no longer blanks code and file names in crash lines ("java.lang…", "com.streamlink…",
+  "PlayerBrain.kt", "settings.json"); real hosts still hidden, two-part names under a code root ("android.com") still
+  count as hosts unless they have a capital letter. (2) `FactStore.put` with an unknown kind no longer crashes: it
+  returns false and Next logs one APP line "Learned fact not saved: unknown kind …". (3) `RescueFlowTest`: LoadWatch +
+  Failure + Ladder + PlayerBrain end to end (backup then site page, refusal walk, 3-switch cap, internet wait, reload
+  limit and reset). Not changed on purpose: rescue limits stay in code, not TV settings (nobody tunes them by hand;
+  change in code instead); PngPixels' shared hint/note left unlocked (worst case one extra decode or a mixed-up note;
+  a lock would slow decoding); FailureTally date keys, the 300-address repeat cap and single-label recipe hosts carry
+  no real risk. Nothing to check on the TV beyond crash reports staying readable.
 - **Next: automatic switch tries this site's other pages** (2026-12-16, user: "Does Next also have automatic switching
   to secondary source ... like Sports does?", then "go add it"). Next's rescue skipped the page's own numbered pages
   ("Source 2" on its own page), which Sports tries before other sites; on one-stream-per-page sites it reloaded and then

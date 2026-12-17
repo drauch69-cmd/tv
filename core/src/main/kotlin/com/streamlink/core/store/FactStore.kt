@@ -28,9 +28,16 @@ data class Fact(val kind: String, val key: String, val value: String, val savedA
  * an expiry and a cap per kind, and the phone page lists them with a "forget" button ([all], [forget]).
  *
  * Saved as one JSON document (version 1) in [slot]. A broken document is treated as empty: learned facts are a
- * speed-up, never needed for the app to work. Thread-safe. Pure: no Android code, time comes from [clock].
+ * speed-up, never needed for the app to work. For the same reason a fact of a kind not in [kinds] (an app mistake)
+ * is not saved and does not crash the app: [onProblem] gets one line for the report instead. Thread-safe. Pure: no
+ * Android code, time comes from [clock].
  */
-class FactStore(private val slot: TextSlot, kinds: List<FactKind>, private val clock: () -> Long = System::currentTimeMillis) {
+class FactStore(
+    private val slot: TextSlot,
+    kinds: List<FactKind>,
+    private val onProblem: (String) -> Unit = {},
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     private val kinds = kinds.associateBy { it.id }
     private val facts = LinkedHashMap<String, Fact>()
     private var loaded = false
@@ -63,9 +70,12 @@ class FactStore(private val slot: TextSlot, kinds: List<FactKind>, private val c
         return f.value
     }
 
-    /** Saves [value] under [kind]/[key]; the kind's oldest facts are dropped past its cap. */
-    @Synchronized fun put(kind: String, key: String, value: String) {
-        val k = kinds[kind] ?: throw IllegalArgumentException("unknown fact kind $kind")
+    /** Saves [value] under [kind]/[key]; the kind's oldest facts are dropped past its cap. False when [kind] is unknown. */
+    @Synchronized fun put(kind: String, key: String, value: String): Boolean {
+        val k = kinds[kind] ?: run {
+            runCatching { onProblem("Learned fact not saved: unknown kind \"$kind\" (an app mistake; playback is not affected)") }
+            return false
+        }
         ensureLoaded()
         val now = clock()
         facts.remove(id(kind, key))
@@ -73,6 +83,7 @@ class FactStore(private val slot: TextSlot, kinds: List<FactKind>, private val c
         val ofKind = facts.values.filter { it.kind == kind }
         if (ofKind.size > k.max) ofKind.sortedBy { it.savedAt }.take(ofKind.size - k.max).forEach { facts.remove(id(it.kind, it.key)) }
         save()
+        return true
     }
 
     /** Forgets one fact ([key] given), a whole kind ([key] null) or everything ([kind] null). Returns how many went. */
