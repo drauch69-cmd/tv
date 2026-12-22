@@ -36,7 +36,11 @@ class SitePlayerActivity : Activity() {
         Graph.mode = Mode.SitePlayer
         Graph.log(Area.PLAY, "Opened the site's own player")
         frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val w = WebView(this)
+        val w = try { WebView(this) } catch (_: Throwable) {
+            Graph.log(Area.PLAY, "The TV's browser engine isn't available")
+            android.widget.Toast.makeText(this, "The TV's browser isn't available right now", android.widget.Toast.LENGTH_LONG).show()
+            return finish()
+        }
         w.settings.javaScriptEnabled = true
         w.settings.domStorageEnabled = true
         w.settings.mediaPlaybackRequiresUserGesture = false
@@ -54,6 +58,15 @@ class SitePlayerActivity : Activity() {
             }
         }
         w.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                web = null
+                Browser.dispose(view, detail, Area.PLAY)
+                if (!isFinishing) {
+                    android.widget.Toast.makeText(this@SitePlayerActivity, "The site's player closed. Try again.", android.widget.Toast.LENGTH_LONG).show()
+                    finish()
+                }
+                return true
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val to = request.url.host ?: return true
                 val stay = PageRules.baseDomain(to) == PageRules.baseDomain(site)
@@ -77,6 +90,12 @@ class SitePlayerActivity : Activity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /** Off the screen (Home, another app): the page would keep playing its sound, so it closes (as Sports). */
+    override fun onStop() {
+        super.onStop()
+        finish()
     }
 
     override fun onDestroy() {

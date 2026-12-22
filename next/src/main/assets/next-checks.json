@@ -1,5 +1,17 @@
 [
   {
+    "id": "lists-stay-fresh",
+    "text": "With Head start on, leave Home open on a live game's card for about 10 minutes: the lists keep updating by themselves (each list's screen says how long ago it was updated)."
+  },
+  {
+    "id": "home-while-finding",
+    "text": "Start a game and press Home on the remote while it still says it is finding the stream: no sound starts by itself. Go back in through recent apps: the search starts again and the game plays."
+  },
+  {
+    "id": "choppy-stream",
+    "text": "If a stream keeps stopping for a moment and there is nothing else to switch to, it stays on with a short message instead of \"No working stream\"."
+  },
+  {
     "id": "league-look",
     "text": "Open a league (Sports row on home): it looks like Sports' league page: games as rows with the away team on the left, score or kick-off in the middle, the home team on the right, and a stream count at the far right."
   },

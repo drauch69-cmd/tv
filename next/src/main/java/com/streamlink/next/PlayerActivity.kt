@@ -245,15 +245,44 @@ class PlayerActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
-        // Nothing plays behind another screen (the report, Home). Back on screen, it plays on.
+        // Nothing plays or searches behind another screen (the report, Home). Back on screen, it goes on.
+        away = true
+        if (isFinishing || panel.visibility == View.VISIBLE) return // "No working stream" stays as it is
+        val rescuing = brain.state is PlayerBrain.State.Rescuing || brain.state is PlayerBrain.State.WaitingForNetwork
+        if (player == null || !pictureSeen || rescuing) return stopForNow("Left the screen while the stream was being found or fixed; stopped until you come back")
         player?.playWhenReady = false
-        main.removeCallbacks(keeper)
+        for (r in listOf(keeper, stallCheck, pictureTick, firstFrameCheck)) main.removeCallbacks(r)
+    }
+
+    /** Off the screen (between onStop and onRestart): [play], [find] and rescues wait. */
+    private var away = false
+    /** Something was going on when the viewer left: the page is searched again on return. */
+    private var searchOnReturn = false
+
+    private fun stopForNow(why: String) {
+        if (!searchOnReturn) Graph.log(Area.PLAY, why)
+        searchOnReturn = true
+        stopAll()
+        pictureSeen = false // the loading screen and the other sites count again on return
+        bar.visibility = View.GONE
+        Graph.mode = Mode.Idle
     }
 
     override fun onRestart() {
         super.onRestart()
-        player?.playWhenReady = true
-        if (pictureSeen && player != null) main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.FIRST_AFTER_MS)
+        away = false
+        if (searchOnReturn) {
+            searchOnReturn = false
+            Graph.log(Area.PLAY, "Back on screen; finding the stream again")
+            brain.on(Event.Start(now()))
+            return find()
+        }
+        val p = player ?: return
+        p.playWhenReady = true
+        if (!pictureSeen) return
+        startPictureWatch()
+        if (p.playbackState == Player.STATE_BUFFERING) main.postDelayed(stallCheck, STALL_MS)
+        main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.FIRST_AFTER_MS)
     }
 
     override fun onDestroy() {
@@ -270,6 +299,7 @@ class PlayerActivity : Activity() {
         val url = i.getStringExtra(EXTRA_URL) ?: return finish()
         endPlay() // the previous play (its title and address are replaced just below)
         stopAll()
+        searchOnReturn = false
         title = i.getStringExtra(EXTRA_TITLE).orEmpty()
         pageUrl = url
         startUrl = url
@@ -321,10 +351,12 @@ class PlayerActivity : Activity() {
         sources = emptyList()
         pageSources = emptyList()
         index = 0
-        find(onEmpty)
+        find(onEmpty = onEmpty)
     }
 
-    private fun find(onEmpty: (() -> Unit)? = null) {
+    /** [fresh]: search the page itself, without the shortcut to the address that played last. */
+    private fun find(fresh: Boolean = false, onEmpty: (() -> Unit)? = null) {
+        if (away) return stopForNow("Off the screen; the search waits until you come back")
         Graph.mode = Mode.Finding
         panel.visibility = View.GONE
         status.text = "Finding the stream…"
@@ -332,7 +364,7 @@ class PlayerActivity : Activity() {
         finder?.cancel()
         val page = pageUrl
         showCover(0)
-        finder = Finder(holder, onPageSources = { extra -> pageSourcesFound(page, extra) }, onLoaded = { showCover(1) }) { set -> found(set, onEmpty) }.also { it.timed = true; it.find(pageUrl) }
+        finder = Finder(holder, onPageSources = { extra -> pageSourcesFound(page, extra) }, onLoaded = { showCover(1) }) { set -> found(set, onEmpty) }.also { it.timed = true; it.find(pageUrl, useRemembered = !fresh) }
     }
 
     private fun found(set: StreamSet, onEmpty: (() -> Unit)?) {
@@ -379,7 +411,7 @@ class PlayerActivity : Activity() {
             val same = set.sources.indexOfFirst { old != null && badKey(it.url) == badKey(old.url) }
             sources = set.sources
             play(if (same >= 0) same else 0)
-        }.also { it.find(page) }
+        }.also { it.find(page, useRemembered = false) }
     }
 
     /** Re-checks up to three other sources of this page off the main thread; again every 45 s while this page plays. */
@@ -411,7 +443,9 @@ class PlayerActivity : Activity() {
 
     private fun play(i: Int) {
         val src = sources.getOrNull(i) ?: return
+        if (away) return stopForNow("Off the screen; the stream waits until you come back")
         index = i
+        stormKept = false
         releasePlayer()
         storm.reset()
         loads.reset()
@@ -575,13 +609,14 @@ class PlayerActivity : Activity() {
                 }
                 main.removeCallbacks(keeper)
                 main.postDelayed(keeper, com.streamlink.core.rescue.ReadyBackups.FIRST_AFTER_MS)
-                sources.getOrNull(index)?.let { Graph.facts.put(Facts.LAST_ADDRESS, pageUrl, Finder.sourceJson(it)) }
+                sources.getOrNull(index)?.let { Graph.facts.put(Facts.LAST_ADDRESS, pageUrl, com.streamlink.core.SavedSources.encode(sources, it)) }
                 if (Graph.facts.get(Facts.OFFLINE, startUrl) != null) Graph.facts.forget(Facts.OFFLINE, startUrl)
             }
             effects(brain.on(Event.Picture(now())))
         }
 
         override fun onPlaybackStateChanged(state: Int) {
+            if (away && state != Player.STATE_ENDED) return
             if (!pictureSeen) {
                 if (state == Player.STATE_READY && tunnelEngaged()) {
                     main.removeCallbacks(firstFrameCheck)
@@ -602,7 +637,7 @@ class PlayerActivity : Activity() {
                             if (tunnelStalls.size >= 2) return retryWithoutTunneling("keeps stalling with ${ahead / 1000} s of video downloaded")
                         }
                     }
-                    if (storm.note(now())) {
+                    if (storm.note(now()) && (!stormKept || readyIndex() != null)) {
                         sources.getOrNull(index)?.let { Graph.facts.put(Facts.BAD_SOURCE, badKey(it.url), "1") }
                         return problem(Failure.STALL_STORM, "${storm.count()} stalls within a minute; this stream is tried last for 4 h")
                     }
@@ -712,6 +747,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun onStall() {
+        if (away) return
         if (pictureSeen) problem(Failure.STALLED, "no new video for ${stallWait / 1000} s")
         else problem(Failure.NO_VIDEO, "no picture after ${FIRST_PICTURE_MS / 1000} s")
     }
@@ -720,6 +756,7 @@ class PlayerActivity : Activity() {
 
     private fun facts(http: Int? = null) = RescueFacts(
         playing = pictureSeen,
+        stillOn = pictureSeen && player != null && player?.playbackState != Player.STATE_IDLE && player?.playbackState != Player.STATE_ENDED,
         http = http,
         usingStandardNetworking = standard,
         hasNextSource = index + 1 < sources.size,
@@ -737,6 +774,7 @@ class PlayerActivity : Activity() {
     )
 
     private fun problem(f: Failure, detail: String, http: Int? = null, steps: List<RescueStep>? = null) {
+        if (away) return stopForNow("The stream had a problem while off the screen (${f.label}); it is found again when you come back")
         Graph.tally(f.label)
         // A source the viewer picked over a working one fails before its picture: back to the one that worked.
         val back = backTo
@@ -754,13 +792,26 @@ class PlayerActivity : Activity() {
         effects(brain.on(Event.Problem(f, now(), detail, steps = steps), facts(http)))
     }
 
+    /** This play stays on a stream that keeps stalling (said once; asked again only when a backup is ready). */
+    private var stormKept = false
+
     private fun effects(list: List<Effect>) {
+        if (away) return
         for (e in list) when (e) {
             is Effect.Log -> Graph.log(Area.RESCUE, e.line)
             is Effect.Run -> run(e.step)
             Effect.CheckConnection -> Net.executor.execute {
                 val up = Net.internetUp()
                 main.postDelayed({ if (!isDestroyed) effects(brain.on(Event.Connection(up, now()), facts())) }, if (up) 0 else 5_000)
+            }
+            Effect.KeepPlaying -> {
+                stormKept = true
+                status.visibility = View.GONE
+                android.widget.Toast.makeText(this, "This stream keeps stalling. Press OK, then Sources, to try another.", android.widget.Toast.LENGTH_LONG).show()
+                // Still buffering right now: a real stop is caught as usual.
+                main.removeCallbacks(stallCheck)
+                stallWait = STALL_MS
+                main.postDelayed(stallCheck, STALL_MS)
             }
             Effect.ShowNoWorkingStream -> { releasePlayer(); status.visibility = View.GONE; hideCover(); showNoStream() }
         }
@@ -777,7 +828,7 @@ class PlayerActivity : Activity() {
             }
             RescueStep.RELOAD_PAGE, RescueStep.RELOAD_ONCE -> {
                 releasePlayer()
-                find(onEmpty = { effects(brain.on(Event.StepEmpty(now(), "the page has no stream now"), facts())) })
+                find(fresh = true, onEmpty = { effects(brain.on(Event.StepEmpty(now(), "the page has no stream now"), facts())) })
             }
             RescueStep.CHROME_ENGINE -> { standard = false; play(index) }
             RescueStep.RENEW_LINK -> renewLink()
@@ -787,7 +838,7 @@ class PlayerActivity : Activity() {
                 Net.executor.execute {
                     val ok = Net.restartEngine()
                     main.post {
-                        if (isFinishing) return@post
+                        if (isFinishing || (brain.state as? PlayerBrain.State.Rescuing)?.step != RescueStep.ENGINE_RESTART) return@post
                         if (ok) { play(index); loadHandled.add("restart") } else effects(brain.on(Event.StepEmpty(now(), "the engine was restarted a moment ago"), facts()))
                     }
                 }
@@ -840,7 +891,7 @@ class PlayerActivity : Activity() {
                 else -> "Nothing on this page played."
             },
             Ui.Type.BODY, Ui.TEXT2).apply { setPadding(0, Ui.dp(this@PlayerActivity, 8), 0, Ui.dp(this@PlayerActivity, 8)) })
-        val tryAgain = Ui.button(this, "Try again", primary = true) { brain.on(Event.Start(now())); find() }
+        val tryAgain = Ui.button(this, "Try again", primary = true) { brain.on(Event.Start(now())); find(fresh = true) }
         val buttons = mutableListOf<View>(tryAgain)
         if (sources.isNotEmpty() || alts.isNotEmpty()) buttons += Ui.button(this, "Pick a source") { pickSource() }
         buttons += Ui.button(this, "Use the site's player (may show ads)") {

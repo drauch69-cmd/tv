@@ -145,6 +145,14 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
         w.settings.blockNetworkImage = true
         var finished = false
         w.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                val current = view === quickWeb
+                if (current) quickWeb = null
+                Browser.dispose(view, detail, Area.LIST)
+                finished = true
+                if (!done && current) quickOver(null, BROWSER_CLOSED)
+                return true
+            }
             override fun onPageFinished(view: WebView, u: String?) {
                 if (finished || done) return
                 finished = true
@@ -179,7 +187,7 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
         if (quickMode == QuickLogic.Mode.QUICK) {
             if (usable) { how = "automatic, quick way"; return handle(ex) }
             Graph.log(Area.LIST, "The quick way didn't work on ${UrlText.host(url)} ($why); reading with the browser")
-            saveVerdict(false)
+            if (why != BROWSER_CLOSED) saveVerdict(false) // a closed browser says nothing about the site
             quickMode = QuickLogic.Mode.FULL
         } else {
             quickItems = if (usable) items else emptyList()
@@ -231,6 +239,12 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?) = false
         }
         w.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                if (view === web) web = null
+                Browser.dispose(view, detail, Area.LIST)
+                if (!done) finish(fail("The TV closed the browser while reading"))
+                return true
+            }
             override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
                 if (u != null && u.startsWith("http")) { page = u; if (followed == null) landed = u }
             }
@@ -421,6 +435,7 @@ class ListReader(private val holder: ViewGroup, private val recipes: List<ListRe
     companion object {
         const val TIMEOUT_MS = 25_000L
         const val QUICK_MS = 10_000L
+        private const val BROWSER_CLOSED = "the browser closed"
         const val POLL_MS = 700L
         const val EXPAND_SETTLE_MS = 2_500L
         const val SCROLL_WAIT_MS = 2_500L

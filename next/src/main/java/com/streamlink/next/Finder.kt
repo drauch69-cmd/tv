@@ -28,7 +28,6 @@ import com.streamlink.core.StreamUrls
 import com.streamlink.core.Timing
 import com.streamlink.core.UrlText
 import com.streamlink.core.log.Area
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.Locale
@@ -73,17 +72,26 @@ class Finder(
     private fun mark(name: String) { if (timed) Timing.mark(name) }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun find(url: String) {
+    /**
+     * [useRemembered]: also try the last address that played here. False for a reload or a fresh link: that address is
+     * the one that just failed, and a stalling server still answers the check (as Sports).
+     */
+    fun find(url: String, useRemembered: Boolean = true) {
         // A list row with no link of its own: load the list page, then click the row (assets/click-row.js).
         clickRef = ClickRef.parse(url)
         if (clickRef == null && ClickRef.isClickUrl(url)) Graph.log(Area.FIND, "The event's click mark is damaged; opening the list page")
         pageUrl = clickRef?.pageUrl ?: ClickRef.pagePart(url)
         t0 = SystemClock.elapsedRealtime()
-        Graph.mode = Mode.Finding
         Graph.log(Area.FIND, "Opening ${UrlText.host(url)} in the hidden browser")
-        tryRemembered(url)
+        if (useRemembered) tryRemembered(url)
         val tb = SystemClock.elapsedRealtime()
-        val w = WebView(holder.context)
+        val w = try { WebView(holder.context) } catch (_: Throwable) {
+            Graph.log(Area.FIND, "The TV's browser engine isn't available")
+            browserGone = true
+            main.postDelayed({ finish("the hidden browser isn't available") }, TIMEOUT_MS)
+            main.post { endWithoutBrowser() }
+            return
+        }
         web = w
         holder.addView(w, FrameLayout.LayoutParams(1280, 720))
         Timing.browserCreated(SystemClock.elapsedRealtime() - tb, timed)
@@ -147,7 +155,24 @@ class Finder(
         } catch (_: Exception) {}
     }
 
+    private var browserGone = false
+    private var checkingRemembered = false
+
+    /** No browser any more (or none to begin with): ends the search once the addresses already found are checked. */
+    private fun endWithoutBrowser() {
+        if (browserGone && checking == 0 && !checkingRemembered) finish("the hidden browser closed")
+    }
+
     private inner class Client : WebViewClient() {
+        /** Android closed the browser (crash or low memory). Unhandled, that would close the whole app. */
+        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+            if (view === lateWeb) { dropLate(); return true }
+            if (view === web) web = null
+            Browser.dispose(view, detail, Area.FIND)
+            if (!done) { browserGone = true; endWithoutBrowser() }
+            return true
+        }
+
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {}
 
         override fun onPageFinished(view: WebView, url: String?) {
@@ -425,6 +450,7 @@ class Finder(
     private var secureBroken = 0
 
     private fun maybeFinishEmpty() {
+        if (browserGone) return endWithoutBrowser()
         // Nothing passed and nothing is being checked. Two streams whose servers' secure connections broke: the network
         // blocks them (VPN off), and waiting out the timeout would only delay the message. Otherwise keep looking.
         if (checking == 0 && passed.isEmpty() && secureBroken >= 2) finish(BLOCKED)
@@ -432,19 +458,25 @@ class Finder(
 
     private fun tryRemembered(url: String) {
         val text = Graph.facts.get(Facts.LAST_ADDRESS, url) ?: return
-        val src = try { sourceFrom(JSONObject(text)) } catch (_: Exception) { null } ?: return
+        val saved = com.streamlink.core.SavedSources.decode(text)
+        val src = saved.firstOrNull() ?: return
+        checkingRemembered = true
         Graph.log(Area.FIND, "Trying the last address that worked on this page…")
         Net.executor.execute {
             val r = Checker.check(StreamCandidate(src.url, src.headers, src.referers, linkLabel = src.label))
             main.post {
+                checkingRemembered = false
                 if (done) return@post
                 if (r.source != null) {
                     Graph.log(Area.FIND, "The last address still works; playing it")
                     passed.add(0, r.source)
+                    // The page's other streams from that play come along as backups (unchecked; the player checks them).
+                    saved.drop(1).forEach { s -> if (passed.none { StreamUrls.sameStream(it.url, s.url) }) passed += s }
                     finish("remembered address")
                 } else {
                     Graph.facts.forget(Facts.LAST_ADDRESS, url)
                     Graph.log(Area.FIND, "The last address no longer works; searching the page")
+                    endWithoutBrowser()
                 }
             }
         }
@@ -547,19 +579,5 @@ class Finder(
         /** Throws away popup decoys after their short life (outlives the search's own handlers). */
         private val bin = Handler(Looper.getMainLooper())
         private fun EMPTY() = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-
-        /** The remembered address, as saved by the player at the first picture. */
-        fun sourceJson(s: Source): String = JSONObject()
-            .put("url", s.url).put("label", s.label)
-            .put("referers", JSONArray(s.referers))
-            .put("headers", JSONObject(s.headers as Map<*, *>)).toString()
-
-        fun sourceFrom(o: JSONObject): Source? {
-            val url = o.optString("url").ifEmpty { return null }
-            val refs = o.optJSONArray("referers")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
-            val h = o.optJSONObject("headers")
-            val headers = h?.keys()?.asSequence()?.associateWith { h.optString(it) } ?: emptyMap()
-            return Source(url, headers, refs, o.optString("label"))
-        }
     }
 }

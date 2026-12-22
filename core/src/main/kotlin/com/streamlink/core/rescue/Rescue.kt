@@ -77,6 +77,8 @@ enum class RescueStep(val text: String) {
     RELOAD_PAGE("reload the page"),
     RELOAD_ONCE("reload the page once"),
     OTHER_SITE("another site's stream of this game"),
+    /** Only for a stream that keeps stalling but still plays: a choppy picture beats none (as Sports). */
+    KEEP_PLAYING("nothing else to switch to; staying on this stream"),
     GIVE_UP("show \"No working stream\""),
 }
 
@@ -86,6 +88,8 @@ enum class RescueStep(val text: String) {
  */
 data class Facts(
     val playing: Boolean = false,
+    /** The stream that had the problem is still loaded and showing its picture (no switch has replaced it). */
+    val stillOn: Boolean = false,
     val http: Int? = null,
     /** The failing request was for a video piece on a host other than the playlist's own. */
     val pieceHostDiffers: Boolean = false,
@@ -143,7 +147,7 @@ object Ladder {
             listOf(RescueStep.NEXT_SOURCE, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE) +
                 (if (corroboratedRefusal) emptyList() else listOf(RescueStep.RELOAD_ONCE)) + RescueStep.GIVE_UP
         Failure.PIECES_FAILING, Failure.NO_VIDEO -> PIECES_FAILING
-        Failure.STALL_STORM -> listOf(RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.GIVE_UP)
+        Failure.STALL_STORM -> listOf(RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.KEEP_PLAYING, RescueStep.GIVE_UP)
         Failure.STALLED, Failure.GONE -> AFTER_STALL
         else -> TAIL
     }
@@ -166,6 +170,7 @@ object Ladder {
         RescueStep.RELOAD_ONCE -> f.reloadsLeft && !f.networkBlocked
         RescueStep.SITE_PAGE -> f.hasSitePage
         RescueStep.OTHER_SITE -> f.hasOtherSite
+        RescueStep.KEEP_PLAYING -> f.stillOn
         RescueStep.GIVE_UP -> true
     }
 

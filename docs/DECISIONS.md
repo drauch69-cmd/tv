@@ -4,6 +4,18 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Next: five fixes from the 2026-12-22 review** (user: "Go"; full review in the project doc `next-review-2026-12-22`).
+  Core tests pass and the Next code compiles against Android's classes in the session; not tested on the TV.
+  (1) A head start left the app's mode on "Finding", so list reads, further head starts and automatic update checks
+  stopped until the screen was reopened. Only the player sets the mode now; list reads wait while a head start runs and
+  go on after it; a page with no stream isn't searched ahead again for 3 min (`HeadStartRule`). (2) `STALL_STORM` with
+  nothing to switch to keeps the stream on with a message (`KEEP_PLAYING`, as Sports) instead of "No working stream";
+  once a backup replaced it and failed, it still gives up. (3) Reload, a fresh link and Try again skip the remembered
+  address (it was the one that failed); a remembered start brings the page's other streams along (`SavedSources`, max 6).
+  (4) A browser closed by Android (crash, low memory) or missing no longer closes the app (finder, list reader, site's
+  player; `Browser.dispose`, "The TV closed the browser" line). (5) Off the screen nothing plays or searches: a search
+  or rescue stops and starts again on return; the site's player closes. TV checks are in the phone's list
+  (lists-stay-fresh, home-while-finding, choppy-stream). Still open: items 6-13 of the review.
 - **Core review fixes** (2026-12-17, user's "go" on an outside review of the core rules module). Done, tests pass
   locally: (1) `Redact` no longer blanks code and file names in crash lines ("java.lang…", "com.streamlink…",
   "PlayerBrain.kt", "settings.json"); real hosts still hidden, two-part names under a code root ("android.com") still

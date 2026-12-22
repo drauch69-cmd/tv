@@ -19,6 +19,10 @@ object HeadStart {
     private var running: String? = null
     private var ready: Triple<String, StreamSet, Long>? = null
     private var pending: Runnable? = null
+    private val rule = com.streamlink.core.HeadStartRule(KEEP_MS)
+
+    /** A search is running: list reads wait for it ([Lists]), so only one of them starts a hidden browser at a time. */
+    val busy: Boolean get() = running != null
 
     const val FOCUS_MS = 1_500L
     const val KEEP_MS = 3 * 60_000L
@@ -30,7 +34,7 @@ object HeadStart {
         pending?.let { main.removeCallbacks(it) }
         pending = null
         if (url == null || !enabled()) return
-        if (running == url || (ready?.first == url && SystemClock.elapsedRealtime() - ready!!.third < KEEP_MS)) return
+        if (!rule.shouldLook(url, running, ready?.first, ready?.third ?: 0L, SystemClock.elapsedRealtime())) return
         pending = Runnable { start(holder, url) }.also { main.postDelayed(it, FOCUS_MS) }
     }
 
@@ -42,7 +46,9 @@ object HeadStart {
         finder = Finder(holder) { set ->
             finder = null
             running = null
-            if (set.sources.isNotEmpty()) ready = Triple(url, set, SystemClock.elapsedRealtime())
+            val now = SystemClock.elapsedRealtime()
+            if (set.sources.isNotEmpty()) ready = Triple(url, set, now) else rule.missed(url, now)
+            Lists.resume()
         }.also { it.find(url) }
     }
 
@@ -52,6 +58,7 @@ object HeadStart {
         pending = null
         finder?.cancel()
         finder = null
+        if (running != null) Lists.resume()
         running = null
     }
 

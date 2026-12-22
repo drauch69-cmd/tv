@@ -50,6 +50,8 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
         data class Run(val step: RescueStep) : Effect
         object CheckConnection : Effect
         object ShowNoWorkingStream : Effect
+        /** The stream keeps stalling and there is nothing to switch to: leave it playing and tell the viewer. */
+        object KeepPlaying : Effect
         data class Log(val line: String) : Effect
     }
 
@@ -129,6 +131,10 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
         if (step == RescueStep.GIVE_UP) {
             state = State.Failed(f)
             return listOf(Effect.Log("Rescue: nothing left to try"), Effect.ShowNoWorkingStream)
+        }
+        if (step == RescueStep.KEEP_PLAYING) {
+            state = State.Playing(now)
+            return listOf(Effect.Log("Rescue: ${step.text}"), Effect.KeepPlaying)
         }
         when (step) {
             RescueStep.NEXT_SOURCE, RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE -> switches++

@@ -209,8 +209,11 @@ object Lists {
         }
     }
 
+    /** A head start ended: the reads that waited for it go on. */
+    fun resume() { main.post { next() } }
+
     private fun next() {
-        if (reader != null || Graph.mode != Mode.Idle) return
+        if (reader != null || Graph.mode != Mode.Idle || HeadStart.busy) return
         val h = holder ?: return
         val id = queue.removeFirstOrNull() ?: return
         val list = get(id) ?: return next()

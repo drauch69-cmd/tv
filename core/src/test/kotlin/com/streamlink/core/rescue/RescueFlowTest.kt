@@ -26,6 +26,7 @@ class RescueFlowTest {
             is Effect.Run -> ran.add(fx.step)
             Effect.ShowNoWorkingStream -> gaveUp = true
             Effect.CheckConnection -> checkedConnection++
+            Effect.KeepPlaying -> {}
         }
     }
 
@@ -170,5 +171,28 @@ class RescueFlowTest {
         other.on(Event.Problem(Failure.STALLED, 80_000, connectionUp = true), facts); other.on(Event.Picture(82_000))
         val fx = other.on(Event.Problem(Failure.STALLED, 82_000 + PlayerBrain.FRESH_AFTER_MS + 1, connectionUp = true), facts)
         assertTrue(fx.contains(Effect.Run(RescueStep.RELOAD_PAGE)))
+    }
+
+    @Test fun aChoppyStreamWithNothingToSwitchToKeepsPlaying() {
+        val alone = Facts(playing = true, stillOn = true)
+        feed(Event.Start(0))
+        feed(Event.Picture(1_000))
+        val fx = brain.on(Event.Problem(Failure.STALL_STORM, 100_000), alone)
+        assertTrue(Effect.KeepPlaying in fx)
+        assertTrue(Effect.ShowNoWorkingStream !in fx)
+        assertTrue(brain.state is State.Playing)
+        assertEquals(0, brain.switches)
+        // A real stop later is still handled.
+        assertTrue(Effect.Run(RescueStep.RELOAD_PAGE) in brain.on(Event.Problem(Failure.STALLED, 130_000, connectionUp = true), alone))
+    }
+
+    @Test fun aChoppyStreamStillPrefersABackupAndGivesUpOnceItWasReplaced() {
+        feed(Event.Start(0))
+        feed(Event.Picture(1_000))
+        feed(Event.Problem(Failure.STALL_STORM, 100_000), Facts(playing = true, stillOn = true, hasReadyBackup = true))
+        assertEquals(listOf(RescueStep.READY_BACKUP), ran)
+        // The backup took the player over and failed: there is no picture left to stay on.
+        feed(Event.StepEmpty(105_000), Facts(playing = false, stillOn = false))
+        assertTrue(gaveUp)
     }
 }
