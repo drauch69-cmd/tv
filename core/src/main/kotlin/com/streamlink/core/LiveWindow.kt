@@ -45,10 +45,13 @@ object LiveWindow {
 
     /**
      * The distance behind the newest piece to move to, or null when [currentOffsetMs] is already safe.
-     * [wantMs]: what the delay setting asks for (smooth ~20 s; low delay: Media3's own choice).
+     * [wantMs]: what the delay setting asks for (smooth ~20 s; low delay: Media3's own choice). [setMs]: the delay this
+     * play already started with ([offsetFor]); the player begins at the start of a piece, so up to one piece more than
+     * that is as asked, and starting again would change nothing.
      */
-    fun correctedOffsetMs(windowMs: Long, pieceMs: Long, currentOffsetMs: Long, wantMs: Long): Long? {
+    fun correctedOffsetMs(windowMs: Long, pieceMs: Long, currentOffsetMs: Long, wantMs: Long, setMs: Long? = null): Long? {
         if (windowMs <= 0 || pieceMs <= 0) return null
+        if (setMs != null && currentOffsetMs <= setMs + pieceMs) return null
         val max = maxOffsetMs(windowMs, pieceMs)
         if (currentOffsetMs <= max + SLACK_MS) return null
         val min = minOf((pieceMs * EDGE_MARGIN).toLong(), max)

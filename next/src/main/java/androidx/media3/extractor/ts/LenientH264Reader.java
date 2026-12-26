@@ -334,6 +334,8 @@ public final class LenientH264Reader implements ElementaryStreamReader {
     private final SparseArray<NalUnitUtil.SpsData> sps;
     private final SparseArray<NalUnitUtil.PpsData> pps;
     private final ParsableNalUnitBitArray bitArray;
+    // StreamLink: one sample per picture (see FrameSplitter).
+    private final com.streamlink.core.FrameSplitter splitter;
 
     private byte[] buffer;
     private int bufferLength;
@@ -373,6 +375,7 @@ public final class LenientH264Reader implements ElementaryStreamReader {
       sliceHeader = new SliceHeaderData();
       buffer = new byte[DEFAULT_BUFFER_SIZE];
       bitArray = new ParsableNalUnitBitArray(buffer, 0, 0);
+      splitter = new com.streamlink.core.FrameSplitter(detectAccessUnits);
       reset();
     }
 
@@ -392,6 +395,7 @@ public final class LenientH264Reader implements ElementaryStreamReader {
       isFilling = false;
       readingSample = false;
       sliceHeader.clear();
+      splitter.reset();
     }
 
     public void startNalUnit(
@@ -548,8 +552,11 @@ public final class LenientH264Reader implements ElementaryStreamReader {
     }
 
     public boolean endNalUnit(long position, int offset, boolean hasOutputFormat) {
-      if (nalUnitType == NalUnitUtil.H264_NAL_UNIT_TYPE_AUD
-          || (detectAccessUnits && sliceHeader.isFirstVclNalUnitOfPicture(previousSliceHeader))) {
+      // StreamLink: Media3 checks "marker, or the header differs" here for every unit, which cuts a stream that has
+      // markers into about 4 samples per picture.
+      if (splitter.startsFrame(
+          nalUnitType,
+          detectAccessUnits && sliceHeader.isFirstVclNalUnitOfPicture(previousSliceHeader))) {
         // If the NAL unit ending is the start of a new sample, output the previous one.
         if (hasOutputFormat && readingSample) {
           int nalUnitLength = (int) (position - nalUnitStartPosition);

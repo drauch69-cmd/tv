@@ -1,5 +1,13 @@
 [
   {
+    "id": "short-list-start",
+    "text": "Play a game on the site that kept falling behind: it starts normally (the very first start may blink once), and the menu shows a real delay (like \"6 s behind live\") instead of always \"At live\". Over a game, fewer \"fell behind live\" and \"video pieces failing\" in the report."
+  },
+  {
+    "id": "plays-as-smooth",
+    "text": "Games play with picture and sound in step on two or three different sites, at least as smoothly as before (video now reaches the TV's video chip in whole frames)."
+  },
+  {
     "id": "lists-faster",
     "text": "Open the app after it has been closed a while: the lists fill in clearly faster than before (each site is slow once after this update). Report shows \"Read N events … in … s\", mostly under 10 s."
   },

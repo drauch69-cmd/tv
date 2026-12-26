@@ -469,6 +469,7 @@ class Finder(
                 if (done) return@post
                 if (r.source != null) {
                     Graph.log(Area.FIND, "The last address still works; playing it")
+                    if (timed) Timing.path = Timing.PATH_REMEMBERED
                     passed.add(0, r.source)
                     // The page's other streams from that play come along as backups (unchecked; the player checks them).
                     saved.drop(1).forEach { s -> if (passed.none { StreamUrls.sameStream(it.url, s.url) }) passed += s }

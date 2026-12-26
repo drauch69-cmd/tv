@@ -226,8 +226,9 @@ class PlayerActivity : Activity() {
         val r = ping.reading()
         val poor = r.level == com.streamlink.core.PlayerStats.Level.SLOW || r.level == com.streamlink.core.PlayerStats.Level.TIGHT
         badStreak = if (poor) badStreak + 1 else 0
-        // Shown (and logged) only after two poor readings in a row, so one slow answer never flashes it.
-        val bad = badStreak >= 2
+        // Shown (and logged) only after two poor readings in a row and enough of them to judge by, so one slow answer
+        // (or the rush of the first video pieces) never flashes it.
+        val bad = badStreak >= 2 && ping.enough()
         if (poor && !bad) return
         if (r.level != lastLevel && r.level != com.streamlink.core.PlayerStats.Level.MEASURING) {
             if (bad || lastLevel != null) Graph.log(Area.NET, "Connection ${r.level.name.lowercase()}: ${ping.summary()}")
@@ -572,11 +573,12 @@ class PlayerActivity : Activity() {
             val url = sources.getOrNull(index)?.url
             val windowMs = list.durationUs / 1000
             val pieceMs = list.targetDurationUs / 1000
+            val set = com.streamlink.core.LiveWindow.offsetFor(url, smoothNow()) // what this play was started with
             com.streamlink.core.LiveWindow.remember(url, windowMs, pieceMs)
-            val current = p.currentLiveOffset
-            if (current == C.TIME_UNSET) return
+            // Behind the newest listed piece, by the playlist itself: works without time stamps and whatever they say.
+            val current = windowMs - p.currentPosition
             val want = if (smoothNow()) SMOOTH_MS else 3 * pieceMs
-            val fixed = com.streamlink.core.LiveWindow.correctedOffsetMs(windowMs, pieceMs, current, want) ?: return
+            val fixed = com.streamlink.core.LiveWindow.correctedOffsetMs(windowMs, pieceMs, current, want, set) ?: return
             if (loadHandled.add("window")) {
                 Graph.log(Area.PLAY, "Short live playlist (${windowMs / 1000} s); restarting ${fixed / 1000} s behind live so pieces aren't deleted under the player")
                 val keep = loadHandled.toSet()

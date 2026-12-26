@@ -122,6 +122,8 @@ class PingStats {
         const val WINDOW = 5
         const val GOOD_MS = 100L   // median at or under: GOOD
         const val SLOW_MS = 300L   // median over: SLOW
+        /** With two, the "median" is simply the worse one (2026-12-25 report: "slow" 7 s into a play from 2 results). */
+        const val ENOUGH = 3
     }
     data class Reading(val text: String, val level: PlayerStats.Level)
 
@@ -142,6 +144,9 @@ class PingStats {
     }
 
     fun lost(): Int = samples.count { it == null }
+
+    /** Enough results to call the connection slow: [ENOUGH] of them, or the last two got no reply. */
+    fun enough(): Boolean = samples.size >= ENOUGH || (samples.size >= 2 && samples.takeLast(2).all { it == null })
 
     /**
      * Text and level. The number is the median of recent replies (one slow reply doesn't flash the pill).

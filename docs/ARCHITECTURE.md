@@ -508,7 +508,7 @@ Home featured card: the photo covers the whole card (260 dp tall, about 3.3:1 on
   size as the buttons, not focusable; user 2026-11-20): "⇄ 24 ms   ▸ 6.2", "  N dropped" added only when frames were
   dropped, "…" for an unknown number; button-dark fill with a hint of the level color. Purpose: is it the connection or
   the stream? ⇄ = ping: `Pinger` times a TCP handshake to 1.1.1.1:443 (8.8.8.8 if no answer, 2 s timeout) every 3 s
-  while the player is open (stopped in onStop); `PingStats` keeps the last 5, shows the median of replies, "lost" when
+  while the player is open (stopped in onStop; Next calls it slow only from 3 results on, or 2 lost in a row); `PingStats` keeps the last 5, shows the median of replies, "lost" when
   the newest got no reply. Needs (▸, Mbps) = the playing quality's announced bit rate, else `StreamRate` (measured from
   finished media pieces: bytes over media seconds, last 8 per track kind, kinds added); reference only.
   Colors (`PlayerStats.Level`, from the ping alone): green ≤100 ms and none lost, yellow over 100 ms or 1 lost, red over
@@ -541,6 +541,17 @@ Home featured card: the photo covers the whole card (260 dp tall, about 3.3:1 on
   Falling behind the live point twice in 2 min (`PlaybackSigns.behindLiveRepeated`) tries a ready backup, else
   `tryAutoSwitch`, else jumps back to live as before. `UnwrapDataSource` throws on a 0-byte video piece (retried as a
   failed load).
+  StreamLink Next (2026-12-25): Media3 works out the live delay as TV clock minus the playlist's PROGRAM-DATE-TIME, so a
+  relay whose stamps run ahead looked "at live" and the check above never fired. `LiveStamps` (core; applied by
+  `FixingDataSource`, one per play) shifts every stamp so that the newest end of the first live playlist is the moment it was
+  fetched; the shift never changes within a play, because Media3 places pieces by these stamps. Difference of 5 s+: "The site's
+  time stamps run Ns ahead of/behind the TV's clock; the live delay is measured from its playlist". `checkWindow` uses playlist
+  length minus position (no stamps needed) and leaves a start alone that was set up front and only snapped to its piece's start.
+- **One sample per picture** (`FrameSplitter`, core, used by Next's `LenientH264Reader`; 2026-12-25): once the stream has sent
+  a frame marker (access unit delimiter), markers decide where frames begin; a new picture without one still splits. Media3's
+  own "detect access units" check is true for every unit after a picture and gave the decoder about 4 buffers per frame. Streams
+  that never send a marker keep Media3's way. The "Video analysis (first 30 frames)" line is a quick tell: at 60 fps it
+  should end near 0.5 s, not 0.1 s.
 - **Other games tiles** (`GameTiles`, PlayerActivity "Overlay: other live games"): when the menu opens, live games of the
   sport being watched (the game whose folder holds the playing item; else a title naming both teams; RedZone = NFL)
   show top right, 2 columns of up to 6 larger tiles (+ a "+N more" tile past 6). Streams first, then most exciting

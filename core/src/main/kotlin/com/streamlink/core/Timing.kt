@@ -34,7 +34,7 @@ object Timing {
     private var firstBrowser = false
     private var webViewMade = false
 
-    /** How the stream was reached this attempt. A future feature may set "remembered address". */
+    /** How the stream was reached this attempt (one of the PATH_ names). */
     @Volatile var path: String = PATH_FULL
 
     @Synchronized

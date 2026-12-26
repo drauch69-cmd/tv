@@ -4,6 +4,25 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Next: leaves a good source, then the viewer goes back by hand and it plays** (2026-12-25, user: "it'll try to swap
+  sources, take a while, and then I'll just manually go back to the first source and it'll be fine"). Not changed yet, waiting
+  for the user's pick. Cause in the code: while playing, "video pieces failing" (3 failed pieces in a row), a 20 s stall,
+  a stall storm and the 2nd fall behind live in 2 min all leave the source without starting it afresh once (which is what
+  the viewer's pick does); the player is stopped before the other page is searched (black screen meanwhile); and nothing
+  goes back to the source that was playing. The clock fix below should remove some of the false alarms. Proposal: one fresh
+  start of the same source first, and back to it when the switch has no picture in time.
+- **Next: live delay from the playlist, whole frames, calmer "slow"** (2026-12-25, build 383 sample; user: "Go"). Core tests
+  pass (new ones from the sample), the changed reader was run on the sample's two pieces (359 frames, the same as Media3's
+  plain reader; before: 1,446 parts for 360 frames), the Next code compiles against Android's classes in the session; not
+  tested on the TV. (1) The relay's time stamps ran 17 s ahead of the TV's clock at the newest end, so the player read
+  "-5 s behind live", started on the oldest of 4 pieces (12 s list) and `LiveWindow` never stepped in; the menu said "At
+  live". Now `LiveStamps` puts the stamps on the TV's clock (one shift per play) and the short-list check counts from the
+  playlist itself, also for playlists without stamps. Cost: about 6 s in reserve instead of 12 on such lists, and one quick
+  restart the first time a stream plays. (2) The reader's "work out where frames begin" mode cut streams that mark their
+  frames into about 4 parts each; markers decide now (`FrameSplitter`), streams without markers are read as before. Sports
+  has the same reader and both faults are still in it: port once this is proven on the TV. (3) "Connection slow" needs 3
+  results (or 2 lost in a row); the Timing line says "remembered address" when that is how it started.
+  Check on the TV: phone checks short-list-start, plays-as-smooth; fewer "fell behind live" / "video pieces failing".
 - **Next: lists read faster** (2026-12-25, user: "taking a really long time to read lists", then "Go a"). Core tests pass, the
   Next code compiles against Android's classes in the session; not tested on the TV. (1) One failed quick read (no games on
   the page, Wi-Fi away, a full download pool) sent the whole site to the browser for 7 days. Now `QuickLogic.learn` decides

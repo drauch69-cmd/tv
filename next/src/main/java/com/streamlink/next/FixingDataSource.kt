@@ -6,20 +6,22 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
+import com.streamlink.core.LiveStamps
 import com.streamlink.core.MediaBytes
 import com.streamlink.core.log.Area
 import java.io.ByteArrayOutputStream
 
 /**
- * Wraps the network source for the player (StreamLink Next). Two fixes, both pure rules in core's [MediaBytes]:
- * - playlists: typos browsers tolerate ("#EXT-X-MEDIA-SEQUENCE=12") are corrected;
+ * Wraps the network source for the player (StreamLink Next). Three fixes, all pure rules in core:
+ * - playlists: typos browsers tolerate ("#EXT-X-MEDIA-SEQUENCE=12") are corrected ([MediaBytes]);
+ * - live playlists: the site's time stamps are put on the TV's clock, one shift per play ([LiveStamps]);
  * - video pieces disguised behind a fake header (an image, padding): the real video is found and served from there.
  * Anything else (keys, byte ranges, real video) passes through untouched.
  * It also feeds [SampleRecorder] (playlists as received; the first video pieces as received and as given to the player).
  * Sample recording never affects playback: every tap is wrapped in [sample].
  */
 @UnstableApi
-class FixingDataSource(private val up: DataSource) : DataSource {
+class FixingDataSource(private val up: DataSource, private val stamps: LiveStamps) : DataSource {
     private var head: ByteArray? = null
     private var at = 0
     private var tap: SampleRecorder.ChunkTap? = null
@@ -29,8 +31,10 @@ class FixingDataSource(private val up: DataSource) : DataSource {
         try { block() } catch (_: Throwable) {}
     }
 
+    /** One per play: its [LiveStamps] must be shared by all of the play's playlists and by no other play. */
     class Factory(private val up: DataSource.Factory) : DataSource.Factory {
-        override fun createDataSource(): DataSource = FixingDataSource(up.createDataSource())
+        private val stamps = LiveStamps()
+        override fun createDataSource(): DataSource = FixingDataSource(up.createDataSource(), stamps)
     }
 
     override fun addTransferListener(transferListener: TransferListener) = up.addTransferListener(transferListener)
@@ -49,7 +53,7 @@ class FixingDataSource(private val up: DataSource) : DataSource {
             if (fixed.tags.isNotEmpty()) {
                 Graph.log.addOnce("fix:" + fixed.tags.joinToString(), Area.PLAY, "Fixed playlist typos: " + fixed.tags.joinToString())
             }
-            head = fixed.bytes
+            head = onTvClock(fixed.bytes)
             return C.LENGTH_UNSET.toLong()
         }
         if (dataSpec.position != 0L || path.endsWith(".key")) return length
@@ -77,6 +81,19 @@ class FixingDataSource(private val up: DataSource) : DataSource {
             else "passed through unchanged (format not recognised)"
         }
         return C.LENGTH_UNSET.toLong()
+    }
+
+    /** The playlist with its time stamps on the TV's clock; a clear difference is said once per play. */
+    private fun onTvClock(playlist: ByteArray): ByteArray = try {
+        val before = stamps.shiftMs
+        val out = stamps.apply(playlist, System.currentTimeMillis())
+        val shift = stamps.shiftMs
+        if (before == null && shift != null && kotlin.math.abs(shift) >= SAY_CLOCK_MS) {
+            Graph.log(Area.PLAY, "The site's time stamps run ${kotlin.math.abs(shift) / 1000} s ${if (shift > 0) "ahead of" else "behind"} the TV's clock; the live delay is measured from its playlist")
+        }
+        out
+    } catch (_: Throwable) {
+        playlist
     }
 
     /** Reads up to [max] bytes (less at the end of the piece). */
@@ -116,5 +133,7 @@ class FixingDataSource(private val up: DataSource) : DataSource {
     companion object {
         private const val MAX_PLAYLIST = 2 * 1024 * 1024
         private const val PEEK = 64 * 1024
+        /** A smaller difference is just the playlist's age; not worth a line. */
+        private const val SAY_CLOCK_MS = 5_000L
     }
 }

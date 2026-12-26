@@ -99,6 +99,13 @@ class LookRulesTest {
         assertEquals(PlayerStats.Level.GOOD, pingOf(20, 900, 22).reading().level)
     }
 
+    @Test fun slowNeedsEnoughPings() {
+        assertEquals(false, pingOf(150, 587).enough()) // 2026-12-25: said "slow, 587 ms" from these two
+        assertEquals(true, pingOf(150, 587, 400).enough())
+        assertEquals(true, pingOf(null, null).enough()) // a dead connection still shows at once
+        assertEquals(false, pingOf(20, null).enough())
+    }
+
     @Test fun pingWindowAndSummary() {
         val p = pingOf(null, null, null, 10, 12, 14, 16, 18) // the three losses fall out of the 5-wide window
         assertEquals(0, p.lost())

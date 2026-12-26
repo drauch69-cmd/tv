@@ -27,6 +27,13 @@ class LiveWindowTest {
         assertNull(LiveWindow.correctedOffsetMs(30_000, 5_000, 15_000, 15_000))
     }
 
+    @Test fun aStartAtThePieceBeforeTheAskedDelayIsLeftAlone() {
+        // 4 pieces of 5 s, started 12.5 s behind: the player begins at a piece's start, so 15 s. Not a reason to start again.
+        assertNull(LiveWindow.correctedOffsetMs(20_000, 5_000, 15_000, 20_000, 12_500))
+        // Pinned to the oldest piece all the same: start again.
+        assertEquals(12_500L, LiveWindow.correctedOffsetMs(20_000, 5_000, 20_000, 20_000, 12_500))
+    }
+
     @Test fun nonsenseIsIgnored() {
         assertNull(LiveWindow.correctedOffsetMs(0, 3_000, 10_000, 20_000))
         assertNull(LiveWindow.correctedOffsetMs(12_000, 0, 10_000, 20_000))
