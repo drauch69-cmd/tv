@@ -4,17 +4,22 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
-- **Next: leaves a good source, then the viewer goes back by hand and it plays** (2026-12-25, user: "it'll try to swap
-  sources, take a while, and then I'll just manually go back to the first source and it'll be fine"). Not changed yet, waiting
-  for the user's pick. Cause in the code: while playing, "video pieces failing" (3 failed pieces in a row), a 20 s stall,
-  a stall storm and the 2nd fall behind live in 2 min all leave the source without starting it afresh once (which is what
-  the viewer's pick does); the player is stopped before the other page is searched (black screen meanwhile); and nothing
-  goes back to the source that was playing. The clock fix below should remove some of the false alarms. Proposal: one fresh
-  start of the same source first, and back to it when the switch has no picture in time.
+- **Next: start the same source again first, and go back to it** (2026-12-25, user: "it'll try to swap sources, take a
+  while, and then I'll just manually go back to the first source and it'll be fine", then "Yes go"). Core tests pass, the Next
+  code compiles against Android's classes in the session; not tested on the TV. Replaces "another source at once" for a
+  source that was playing. (1) Failing pieces, a 20 s stall, a stall storm, the 2nd fall behind live in 2 min and other
+  player errors first start the same source again (`START_AGAIN`, 10 s for a picture, once per source in 5 min); not when
+  the server refuses the address (401/403) or the site ended the stream. A stall storm marks the source "tried last for 4 h"
+  only when a fresh start didn't cure it. (2) A replacement has 15 s for its picture, search included (20 s when its video is
+  already coming in); after that, or when no replacement has a stream, the player goes back to the source that was playing
+  (`GO_BACK`, once in 5 min). If that fails too, the replacement gets another go with all its time. Going back undoes the
+  switch's count (max 3 per watch). Cost: a source that is really dead is left up to 10 s later. Same idea in Sports: not
+  ported yet. Check on the TV: phone checks same-source-first, back-to-first; report lines "Rescue: start this source
+  again", "Rescue: go back to the source that was playing". Tune the 10 / 15 s from reports.
 - **Next: live delay from the playlist, whole frames, calmer "slow"** (2026-12-25, build 383 sample; user: "Go"). Core tests
   pass (new ones from the sample), the changed reader was run on the sample's two pieces (359 frames, the same as Media3's
-  plain reader; before: 1,446 parts for 360 frames), the Next code compiles against Android's classes in the session; not
-  tested on the TV. (1) The relay's time stamps ran 17 s ahead of the TV's clock at the newest end, so the player read
+  plain reader; before: 1,446 parts for 360 frames), the Next code compiles against Android's classes in the session; build 384;
+  not tested on the TV. (1) The relay's time stamps ran 17 s ahead of the TV's clock at the newest end, so the player read
   "-5 s behind live", started on the oldest of 4 pieces (12 s list) and `LiveWindow` never stepped in; the menu said "At
   live". Now `LiveStamps` puts the stamps on the TV's clock (one shift per play) and the short-list check counts from the
   playlist itself, also for playlists without stamps. Cost: about 6 s in reserve instead of 12 on such lists, and one quick

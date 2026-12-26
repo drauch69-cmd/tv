@@ -118,6 +118,32 @@ class PlayerActivity : Activity() {
     private val loads = com.streamlink.core.rescue.LoadWatch()
     private var loadHandled = HashSet<String>()
 
+    /** Sources that had their fresh start lately (a failing source is started again once before a switch). */
+    private val freshStarts = com.streamlink.core.rescue.FreshStarts()
+    /** What was playing when the present trouble began: the player returns to it when its replacement shows no picture. */
+    private class Home(
+        val page: String, val sources: List<Source>, val index: Int, val standard: Boolean,
+        val pageSources: List<Alt>, val sitePages: List<Alt>,
+    )
+    private var home: Home? = null
+    /** When this rescue began replacing [home] (0 = it hasn't), and how to hand the replacement in progress back untried. */
+    private var switchAt = 0L
+    private var undoSwitch: (() -> Unit)? = null
+    private val switchSlow: Runnable = Runnable { switchTooSlow() }
+
+    private fun switchTooSlow() {
+        if (away || isFinishing || switchAt == 0L) return
+        // Its video is already coming in: a little longer, once, rather than leave just before the picture.
+        if (now() - switchAt < SWITCH_PICTURE_MS + SWITCH_GRACE_MS && (player?.totalBufferedDuration ?: 0L) > 0L) {
+            main.postDelayed(switchSlow, SWITCH_GRACE_MS)
+            return
+        }
+        val list = brain.on(Event.SwitchSlow(now(), now() - switchAt), facts())
+        if (list.isEmpty()) return
+        undoSwitch?.invoke()
+        effects(list)
+    }
+
     /** The source that was playing when the viewer picked another one (until the picked one shows a picture). */
     private var backTo: Int? = null
     /** Other sites' pages for the same game (from your other lists), best first; [altAt] = the next one to try. */
@@ -308,6 +334,7 @@ class PlayerActivity : Activity() {
         behindAt = 0L
         smoothForced = false
         dryStalls.clear()
+        freshStarts.clear()
         sources = emptyList()
         index = 0
         offline = false
@@ -513,7 +540,13 @@ class PlayerActivity : Activity() {
         player = p
         Timing.mark(Timing.PLAYER)
         main.removeCallbacks(stallCheck)
-        main.postDelayed(stallCheck, FIRST_PICTURE_MS)
+        main.postDelayed(stallCheck, pictureLimit())
+    }
+
+    /** How long a start may take: less for a source that played a moment ago (a dead one must not hold up the switch). */
+    private fun pictureLimit() = when ((brain.state as? PlayerBrain.State.Rescuing)?.step) {
+        RescueStep.START_AGAIN, RescueStep.GO_BACK -> AGAIN_PICTURE_MS
+        else -> FIRST_PICTURE_MS
     }
 
     private fun network(headers: Map<String, String>): DataSource.Factory {
@@ -595,6 +628,7 @@ class PlayerActivity : Activity() {
             status.visibility = View.GONE
             hideCover()
             main.removeCallbacks(stallCheck)
+            endSwitchTimer()
             startPictureWatch()
             if (!pictureSeen) {
                 pictureSeen = true
@@ -640,8 +674,10 @@ class PlayerActivity : Activity() {
                         }
                     }
                     if (storm.note(now()) && (!stormKept || readyIndex() != null)) {
-                        sources.getOrNull(index)?.let { Graph.facts.put(Facts.BAD_SOURCE, badKey(it.url), "1") }
-                        return problem(Failure.STALL_STORM, "${storm.count()} stalls within a minute; this stream is tried last for 4 h")
+                        // Judged only once a fresh start didn't cure it.
+                        val again = mayStartAgain()
+                        if (!again) sources.getOrNull(index)?.let { Graph.facts.put(Facts.BAD_SOURCE, badKey(it.url), "1") }
+                        return problem(Failure.STALL_STORM, "${storm.count()} stalls within a minute" + if (again) "" else "; this stream is tried last for 4 h")
                     }
                     // Low delay keeps running dry (2 stalls in 3 min): smooth delay for the rest of this watch.
                     if (!smoothNow()) {
@@ -663,7 +699,8 @@ class PlayerActivity : Activity() {
                     status.visibility = View.GONE
                     if (brain.state is PlayerBrain.State.Rescuing) effects(brain.on(Event.Picture(now())))
                 }
-                Player.STATE_ENDED -> problem(Failure.GONE, "the stream ended")
+                // Ended by the site: starting it again would only replay its last seconds.
+                Player.STATE_ENDED -> problem(Failure.GONE, "the stream ended", steps = com.streamlink.core.rescue.Ladder.order(Failure.GONE) - RescueStep.START_AGAIN)
             }
         }
 
@@ -751,7 +788,7 @@ class PlayerActivity : Activity() {
     private fun onStall() {
         if (away) return
         if (pictureSeen) problem(Failure.STALLED, "no new video for ${stallWait / 1000} s")
-        else problem(Failure.NO_VIDEO, "no picture after ${FIRST_PICTURE_MS / 1000} s")
+        else problem(Failure.NO_VIDEO, "no picture after ${pictureLimit() / 1000} s")
     }
 
     // ---- the brain ----
@@ -773,7 +810,19 @@ class PlayerActivity : Activity() {
         hasOtherSite = altAt < alts.size,
         hasSitePage = nextSitePage() != null,
         reloadsLeft = true,
+        canStartAgain = mayStartAgain(),
+        canGoBack = home != null,
     )
+
+    private fun mayStartAgain() = sources.getOrNull(index)?.let { freshStarts.allowed(badKey(it.url), now()) } ?: false
+
+    private fun noteFreshStart() { sources.getOrNull(index)?.let { freshStarts.note(badKey(it.url), now()) } }
+
+    private fun endSwitchTimer() {
+        main.removeCallbacks(switchSlow)
+        switchAt = 0L
+        undoSwitch = null
+    }
 
     private fun problem(f: Failure, detail: String, http: Int? = null, steps: List<RescueStep>? = null) {
         if (away) return stopForNow("The stream had a problem while off the screen (${f.label}); it is found again when you come back")
@@ -788,6 +837,10 @@ class PlayerActivity : Activity() {
         // A problem while a rescue step runs means that step did not work: the brain moves to the next one.
         if (brain.state is PlayerBrain.State.Rescuing) {
             return effects(brain.on(Event.StepEmpty(now(), "${f.label}; $detail"), facts(http)))
+        }
+        endSwitchTimer()
+        if (brain.state !is PlayerBrain.State.WaitingForNetwork) {
+            home = if (pictureSeen && sources.getOrNull(index) != null) Home(pageUrl, sources, index, standard, pageSources, sitePages.toList()) else null
         }
         status.text = "Trying to fix the stream…"
         status.visibility = View.VISIBLE
@@ -820,8 +873,43 @@ class PlayerActivity : Activity() {
     }
 
     private fun run(step: RescueStep) {
+        // One clock for the whole time the first source is away, however many replacements are tried in it.
+        if (step !in com.streamlink.core.rescue.Ladder.SWITCHES || home == null) endSwitchTimer()
+        else if (switchAt == 0L) { switchAt = now(); main.postDelayed(switchSlow, SWITCH_PICTURE_MS) }
+        undoSwitch = null
         when (step) {
-            RescueStep.JUMP_TO_LIVE -> player?.let { it.seekToDefaultPosition(); it.prepare(); main.postDelayed(stallCheck, STALL_MS) }
+            RescueStep.JUMP_TO_LIVE -> {
+                val p = player
+                if (p != null) { p.seekToDefaultPosition(); p.prepare(); main.postDelayed(stallCheck, STALL_MS) }
+                else if (sources.getOrNull(index) != null) play(index) // a switch had already closed the player
+                else main.post { effects(brain.on(Event.StepEmpty(now(), "no stream to jump in"), facts())) }
+            }
+            RescueStep.START_AGAIN -> {
+                noteFreshStart()
+                play(index)
+                coverSub.text = "Starting this source again"
+            }
+            RescueStep.GO_BACK -> {
+                val h = home
+                finder?.cancel()
+                finder = null
+                releasePlayer()
+                if (h == null) main.post { effects(brain.on(Event.StepEmpty(now(), "nothing to go back to"), facts())) }
+                else {
+                    // The page's other sources stay known when it never left the page (a slow one gets its turn again).
+                    if (pageUrl != h.page) { backups.clear(); keepGen++ }
+                    pageUrl = h.page
+                    sources = h.sources
+                    index = h.index
+                    pageSources = h.pageSources
+                    sitePages.clear()
+                    sitePages.addAll(h.sitePages)
+                    standard = h.standard
+                    noteFreshStart()
+                    play(h.index)
+                    coverSub.text = "Going back to the first source"
+                }
+            }
             RescueStep.NEXT_SOURCE -> play(index + 1)
             RescueStep.READY_BACKUP -> {
                 val i = readyIndex()
@@ -855,12 +943,16 @@ class PlayerActivity : Activity() {
             RescueStep.OTHER_SITE -> {
                 val alt = alts.getOrNull(altAt++)
                 if (alt == null) main.post { effects(brain.on(Event.StepEmpty(now(), "no other site"), facts())) }
-                else switchTo(alt) { effects(brain.on(Event.StepEmpty(now(), "the other site has no stream now"), facts())) }
+                else {
+                    undoSwitch = { altAt-- }
+                    switchTo(alt) { effects(brain.on(Event.StepEmpty(now(), "the other site has no stream now"), facts())) }
+                }
             }
             RescueStep.SITE_PAGE -> {
                 val page = nextSitePage()
                 if (page == null) main.post { effects(brain.on(Event.StepEmpty(now(), "no other page on this site"), facts())) }
                 else {
+                    undoSwitch = { triedPages.remove(pageKey(page.url)) }
                     Graph.log(Area.PLAY, "Switching to this site's ${page.label} (stream trouble)")
                     switchTo(page, sameSite = true) { effects(brain.on(Event.StepEmpty(now(), "that page has no stream now"), facts())) }
                 }
@@ -1379,6 +1471,8 @@ class PlayerActivity : Activity() {
     }
 
     private fun stopAll() {
+        endSwitchTimer()
+        home = null
         finder?.cancel()
         finder = null
         renewing?.cancel()
@@ -1396,6 +1490,11 @@ class PlayerActivity : Activity() {
         const val EXTRA_ALT_LABELS = "alt_labels"
         const val EXTRA_TITLE = "title"
         const val FIRST_PICTURE_MS = 30_000L
+        /** A source that was playing a moment ago: its fresh start, or the return to it. */
+        const val AGAIN_PICTURE_MS = 10_000L
+        /** A replacement (search included) has this long before the player goes back to the source that was playing. */
+        const val SWITCH_PICTURE_MS = 15_000L
+        const val SWITCH_GRACE_MS = 5_000L
         const val STALL_MS = 20_000L
         const val READY_STALL_MS = 8_000L
         const val SMOOTH_MS = 20_000L

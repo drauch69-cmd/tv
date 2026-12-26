@@ -15,7 +15,7 @@ Nothing in the Sports app uses this module: Sports keeps its own copies until Ne
 
 | Package | What | Status |
 |---|---|---|
-| `rescue` | `Failure`, `RescueStep`, `Ladder` (the one recovery order), `PlayerBrain` (the player's state machine: events in, steps and report lines out) | New, tested |
+| `rescue` | `Failure`, `RescueStep`, `Ladder` (the one recovery order), `FreshStarts` (one fresh start per source), `PlayerBrain` (the player's state machine: events in, steps and report lines out) | New, tested |
 | `log` | `EventLog` (one log, area tags, pinned lines), `ReportText`, `Redact` (addresses out for "Copy for Claude") | New, tested |
 | `store` | `FactStore` (every learned fact: kind, expiry, cap, forget), `Settings` (one versioned document with migrations, backup import) | New, tested |
 | `recipes` | `RecipeBook` (checks `recipes.json`; bad file refused, last good copy kept) | New, tested |

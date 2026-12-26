@@ -62,6 +62,10 @@ enum class ErrorGroup { BEHIND_LIVE, NETWORK, IO_OTHER, PARSING, DECODING, AUDIO
 /** One rescue the player can run. [text] is the report wording ("Rescue: <text>"). */
 enum class RescueStep(val text: String) {
     JUMP_TO_LIVE("jump back to live"),
+    /** What a viewer does by hand: the same address, from scratch. Once per source in a while ([FreshStarts]). */
+    START_AGAIN("start this source again"),
+    /** Never in an order: [PlayerBrain] runs it when the replacement for a stream that was playing shows no picture. */
+    GO_BACK("go back to the source that was playing"),
     NO_TUNNEL("play again without tunneling"),
     REASK_MAIN("ask the main playlist for another server"),
     PIECE_ENGINE("use Chrome's network engine for that server's pieces"),
@@ -114,6 +118,10 @@ data class Facts(
     val reloadsLeft: Boolean = true,
     /** A network block (several broken secure connections) is known: reloading hands back the same blocked server. */
     val networkBlocked: Boolean = false,
+    /** This source had no fresh start lately ([FreshStarts]). */
+    val canStartAgain: Boolean = false,
+    /** The player still knows the source that was playing when the trouble began. */
+    val canGoBack: Boolean = false,
 )
 
 object Ladder {
@@ -124,22 +132,25 @@ object Ladder {
         RescueStep.GIVE_UP,
     )
 
+    /** Steps that put another stream in the place of the one that was playing. */
+    val SWITCHES = setOf(RescueStep.NEXT_SOURCE, RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE)
+
     /** A stall, a stopped live stream or a gone playlist (no player error to look at). */
-    val AFTER_STALL = TAIL.drop(2)
+    val AFTER_STALL = listOf(RescueStep.START_AGAIN) + TAIL.drop(2)
 
     /** Pieces keep failing while the playlist is fine: a reload would hand back the same piece server. */
     val PIECES_FAILING = listOf(
-        RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.NEXT_SOURCE, RescueStep.RELOAD_PAGE,
+        RescueStep.START_AGAIN, RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.NEXT_SOURCE, RescueStep.RELOAD_PAGE,
         RescueStep.GIVE_UP,
     )
 
     /** The order for [f]. [behindLiveAgain]: the 2nd fall behind live within 2 minutes while playing. */
     fun order(f: Failure, behindLiveAgain: Boolean = false, corroboratedRefusal: Boolean = false): List<RescueStep> = when (f) {
         Failure.BEHIND_LIVE ->
-            if (behindLiveAgain) listOf(RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.JUMP_TO_LIVE)
+            if (behindLiveAgain) listOf(RescueStep.START_AGAIN, RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.JUMP_TO_LIVE)
             else listOf(RescueStep.JUMP_TO_LIVE)
         Failure.TUNNEL_AUDIO -> listOf(RescueStep.NO_TUNNEL) + TAIL
-        Failure.BROKEN_SECURE -> listOf(RescueStep.REASK_MAIN) + TAIL
+        Failure.BROKEN_SECURE -> listOf(RescueStep.REASK_MAIN, RescueStep.START_AGAIN) + TAIL
         Failure.REFUSED, Failure.EXPIRED_LINK -> listOf(
             RescueStep.PIECE_ENGINE, RescueStep.CHROME_ENGINE, RescueStep.RENEW_LINK, RescueStep.NEXT_REFERER,
         ) + TAIL
@@ -147,14 +158,16 @@ object Ladder {
             listOf(RescueStep.NEXT_SOURCE, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE) +
                 (if (corroboratedRefusal) emptyList() else listOf(RescueStep.RELOAD_ONCE)) + RescueStep.GIVE_UP
         Failure.PIECES_FAILING, Failure.NO_VIDEO -> PIECES_FAILING
-        Failure.STALL_STORM -> listOf(RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.KEEP_PLAYING, RescueStep.GIVE_UP)
+        Failure.STALL_STORM -> listOf(RescueStep.START_AGAIN, RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.KEEP_PLAYING, RescueStep.GIVE_UP)
         Failure.STALLED, Failure.GONE -> AFTER_STALL
-        else -> TAIL
+        else -> listOf(RescueStep.START_AGAIN) + TAIL
     }
 
     /** Does [step] apply now? A step that doesn't apply is skipped without a report line. Pure, mirrors Sports' runStep. */
     fun applies(step: RescueStep, f: Facts): Boolean = when (step) {
         RescueStep.JUMP_TO_LIVE -> true
+        RescueStep.START_AGAIN -> f.playing && f.canStartAgain
+        RescueStep.GO_BACK -> false
         // Only when tunneling was really in use: otherwise "without it" is the same play (an endless loop).
         RescueStep.NO_TUNNEL -> f.tunnelingInUse && !f.tunnelingAlreadyOff
         RescueStep.REASK_MAIN -> f.brokenSecureOnPieceHost && f.mainReasksLeft && !f.networkBlocked

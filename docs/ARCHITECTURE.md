@@ -547,6 +547,14 @@ Home featured card: the photo covers the whole card (260 dp tall, about 3.3:1 on
   fetched; the shift never changes within a play, because Media3 places pieces by these stamps. Difference of 5 s+: "The site's
   time stamps run Ns ahead of/behind the TV's clock; the live delay is measured from its playlist". `checkWindow` uses playlist
   length minus position (no stamps needed) and leaves a start alone that was set up front and only snapped to its piece's start.
+- **Next's rescue: same source first, and back to it** (2026-12-25; core `Ladder`, `PlayerBrain`, `FreshStarts`). `START_AGAIN`
+  leads every order for a stream that was playing, except refused addresses; it applies once per source (address without
+  query) in 5 min and has 10 s for a picture. When it fails, the next step is chosen as if it had not run. `Ladder.SWITCHES`
+  (next source, ready backup, site page, other site) start one 15 s clock in `PlayerActivity` (`switchTooSlow`, +5 s when
+  video is buffered); at its end `Event.SwitchSlow` makes the brain run `GO_BACK` to `Home` (page, sources and index saved when
+  the trouble began), the switch is not counted and its page counts as untried. A switch that comes back empty with no other
+  switch left also goes back before reload / give up. If going back fails, the brain goes on at the saved step; it goes back at
+  most once in 5 min, so the replacement then gets the normal 30 s.
 - **One sample per picture** (`FrameSplitter`, core, used by Next's `LenientH264Reader`; 2026-12-25): once the stream has sent
   a frame marker (access unit delimiter), markers decide where frames begin; a new picture without one still splits. Media3's
   own "detect access units" check is true for every unit after a picture and gave the decoder about 4 buffers per frame. Streams

@@ -1,5 +1,13 @@
 [
   {
+    "id": "same-source-first",
+    "text": "When a stream that was playing breaks, the app first starts the same source again (loading screen says \"Starting this source again\") and it usually comes back within a few seconds, without swapping to another source."
+  },
+  {
+    "id": "back-to-first",
+    "text": "If it does swap and the other source shows no picture within about 15-20 seconds, it goes back to the first source by itself (\"Going back to the first source\")."
+  },
+  {
     "id": "short-list-start",
     "text": "Play a game on the site that kept falling behind: it starts normally (the very first start may blink once), and the menu shows a real delay (like \"6 s behind live\") instead of always \"At live\". Over a game, fewer \"fell behind live\" and \"video pieces failing\" in the report."
   },

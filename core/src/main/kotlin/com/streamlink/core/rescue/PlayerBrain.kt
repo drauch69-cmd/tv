@@ -11,6 +11,10 @@ package com.streamlink.core.rescue
  * - after 60 s of good play a new problem is a fresh one (counts reset);
  * - failures a dead connection also causes wait for the internet first (up to [NET_WAIT_MS]);
  * - the site's own player is never opened by itself: the ladder ends in "No working stream".
+ *
+ * Added 2026-12-25 (user: switches take long and the first source was fine): a source that was playing is started again
+ * once before anything replaces it, and when its replacement shows no picture in time (or has no stream) the player goes
+ * back to it. Going back happens at most once in [RETURN_AGAIN_MS], so a second round gives the replacement all its time.
  */
 class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
 
@@ -22,6 +26,8 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
         data class Rescuing(
             val failure: Failure, val steps: List<RescueStep>, val at: Int, val step: RescueStep,
             val since: Long, val wasPlaying: Boolean,
+            /** While going back: the step to go on with if that shows no picture either. */
+            val resume: Int = 0,
         ) : State
         /** The connection looked down: waiting for it before running [failure]'s ladder. */
         data class WaitingForNetwork(val failure: Failure, val steps: List<RescueStep>, val since: Long, val wasPlaying: Boolean) : State
@@ -40,6 +46,8 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
         ) : Event
         /** The running step finished without a picture (a backup check failed, a reload found nothing). */
         data class StepEmpty(val now: Long, val detail: String = "") : Event
+        /** The replacement for a stream that was playing has shown no picture for [waited] ms. */
+        data class SwitchSlow(val now: Long, val waited: Long) : Event
         data class Connection(val up: Boolean, val now: Long) : Event
         /** The user picked a source or started something else: any rescue in progress ends. */
         data class UserTookOver(val now: Long) : Event
@@ -62,12 +70,13 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
     var switches = 0
         private set
     private var reloads = 0
+    private var returnedAt: Long? = null
 
     /** Feed one event; returns what the player must do. [facts] are read only when a step is chosen. */
     fun on(event: Event, facts: Facts = Facts()): List<Effect> {
         val s = state
         return when (event) {
-            is Event.Start -> { state = State.Starting(event.now); switches = 0; reloads = 0; emptyList() }
+            is Event.Start -> { state = State.Starting(event.now); switches = 0; reloads = 0; returnedAt = null; emptyList() }
             is Event.Leave -> { state = State.Left; emptyList() }
             is Event.Picture -> {
                 val log = when (s) {
@@ -85,8 +94,24 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
             is Event.Problem -> problem(s, event, facts)
             is Event.StepEmpty -> {
                 if (s !is State.Rescuing) emptyList()
-                else listOf(Effect.Log("Rescue: ${s.step.text} found nothing" + detail(event.detail))) +
-                    runFrom(s.failure, s.steps, s.at + 1, event.now, s.wasPlaying, facts)
+                else if (s.step == RescueStep.START_AGAIN) {
+                    // The choice of what comes next is the one there was before the fresh start (it took the picture away).
+                    // It may have ended a stream that still played badly, so the page is read again before giving up.
+                    val steps = if (RescueStep.RELOAD_PAGE in s.steps) s.steps else s.steps - RescueStep.GIVE_UP + RescueStep.RELOAD_PAGE + RescueStep.GIVE_UP
+                    listOf(Effect.Log("Rescue: ${s.step.text} did not work" + detail(event.detail))) +
+                        runFrom(s.failure, steps, s.at + 1, event.now, s.wasPlaying, facts.copy(playing = true))
+                } else if (s.step == RescueStep.GO_BACK) {
+                    listOf(Effect.Log("Rescue: ${s.step.text} did not work" + detail(event.detail))) +
+                        runFrom(s.failure, s.steps, s.resume, event.now, s.wasPlaying, facts)
+                } else listOf(Effect.Log("Rescue: ${s.step.text} found nothing" + detail(event.detail))) +
+                    runFrom(s.failure, s.steps, s.at + 1, event.now, s.wasPlaying, facts, replaced = s)
+            }
+            is Event.SwitchSlow -> {
+                if (s !is State.Rescuing || !mayGoBack(s, event.now, facts)) emptyList()
+                else {
+                    switches-- // it gets its turn again if going back fails
+                    listOf(Effect.Log("Rescue: ${s.step.text} has no picture after ${secs(event.waited)}")) + goBack(s, s.at, event.now)
+                }
             }
             is Event.Connection -> {
                 if (s !is State.WaitingForNetwork) emptyList()
@@ -119,7 +144,20 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
         return listOf(head) + runFrom(e.failure, steps, 0, e.now, playing, facts)
     }
 
-    private fun runFrom(f: Failure, steps: List<RescueStep>, from: Int, now: Long, wasPlaying: Boolean, facts: Facts): List<Effect> {
+    /** [s] is replacing a stream that was playing, and going back to it was not tried lately. */
+    private fun mayGoBack(s: State.Rescuing, now: Long, facts: Facts): Boolean =
+        s.wasPlaying && s.step in Ladder.SWITCHES && facts.canGoBack && returnedAt.let { it == null || now - it >= RETURN_AGAIN_MS }
+
+    private fun goBack(s: State.Rescuing, resume: Int, now: Long): List<Effect> {
+        returnedAt = now
+        state = s.copy(step = RescueStep.GO_BACK, since = now, resume = resume)
+        return listOf(Effect.Log("Rescue: ${RescueStep.GO_BACK.text}"), Effect.Run(RescueStep.GO_BACK))
+    }
+
+    /** [replaced]: the switch that just came back empty; when no other switch is left, the player goes back first. */
+    private fun runFrom(
+        f: Failure, steps: List<RescueStep>, from: Int, now: Long, wasPlaying: Boolean, facts: Facts, replaced: State.Rescuing? = null,
+    ): List<Effect> {
         val limited = facts.copy(
             hasNextSource = facts.hasNextSource && switches < maxSwitches,
             hasReadyBackup = facts.hasReadyBackup && switches < maxSwitches,
@@ -128,6 +166,7 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
             reloadsLeft = facts.reloadsLeft && reloads < MAX_RELOADS,
         )
         val (i, step) = Ladder.next(steps, from, limited) ?: (steps.size to RescueStep.GIVE_UP)
+        if (replaced != null && step !in Ladder.SWITCHES && mayGoBack(replaced, now, facts)) return goBack(replaced, i, now)
         if (step == RescueStep.GIVE_UP) {
             state = State.Failed(f)
             return listOf(Effect.Log("Rescue: nothing left to try"), Effect.ShowNoWorkingStream)
@@ -153,5 +192,6 @@ class PlayerBrain(private val maxSwitches: Int = MAX_SWITCHES) {
         const val MAX_RELOADS = 2
         const val NET_WAIT_MS = 120_000L
         const val FRESH_AFTER_MS = 60_000L
+        const val RETURN_AGAIN_MS = 300_000L
     }
 }
