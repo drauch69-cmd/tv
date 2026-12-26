@@ -108,11 +108,15 @@ class PlayerActivity : Activity() {
     private var behindAt = 0L
     private var secureFails = 0
     private var stallWait = STALL_MS
+    /** When the viewer last pressed Go live or Pause/Play: the loading that follows is no stall. */
+    private var askedAt = -10_000L
     private var renewing: Finder? = null
     /** Live delay: the viewer's choice (setting "smooth_live", default smooth), dropped to smooth for this watch when low delay runs dry. */
     private var smoothForced = false
     private var dryStalls = ArrayList<Long>()
     private var windowChecked = false
+    /** This play's time-stamp shift. */
+    private var stamps = com.streamlink.core.LiveStamps()
     private fun smoothNow() = smoothForced || Graph.settings.bool("smooth_live", true)
     /** The playlist and the video pieces, watched apart (one per play), and which piece problems were already handled. */
     private val loads = com.streamlink.core.rescue.LoadWatch()
@@ -230,12 +234,25 @@ class PlayerActivity : Activity() {
         pingCount = 0
         badStreak = 0
         val gen = ++pingGen
+        connection.router.clear()
+        connectionSaid = false
+        val look = NetLook(this)
         Thread({
             while (pinging && gen == pingGen) {
                 val ms = listOf("1.1.1.1", "8.8.8.8").firstNotNullOfOrNull { ip ->
                     try { java.net.Socket().use { s -> val t = System.nanoTime(); s.connect(java.net.InetSocketAddress(ip, 443), 2_000); (System.nanoTime() - t) / 1_000_000 } } catch (_: Exception) { null }
                 }
-                main.post { if (pinging) showPing(ms) }
+                // The router right after it, and how the TV is connected: Wi-Fi trouble or the line behind it?
+                val near = if (look.routerAnswers()) look.routerPing() else null
+                val counts = near != null || look.routerKnown()
+                val link = look.link()
+                main.post {
+                    if (pinging) {
+                        connection.link = link
+                        if (counts) connection.router.add(near)
+                        showPing(ms)
+                    }
+                }
                 try { Thread.sleep(3_000) } catch (_: InterruptedException) { break }
             }
         }, "ping").apply { isDaemon = true }.start()
@@ -243,12 +260,16 @@ class PlayerActivity : Activity() {
 
     private var pingCount = 0
     private var badStreak = 0
+    /** Where stalls come from: how the TV is connected, router and internet pings, and how fast the video pieces arrive. */
+    private val connection = com.streamlink.core.ConnectionCheck()
+    private var connectionSaid = false
 
     private fun showPing(ms: Long?) {
         // The first check after opening is often slow (the connection is still waking up): it is not counted.
         if (pingCount++ == 0) return
         ping.add(ms)
         if (bar.visibility == View.VISIBLE) fillNet()
+        if (!connectionSaid && ping.enough()) { connectionSaid = true; Graph.log(Area.NET, connection.summary(ping)) }
         val r = ping.reading()
         val poor = r.level == com.streamlink.core.PlayerStats.Level.SLOW || r.level == com.streamlink.core.PlayerStats.Level.TIGHT
         badStreak = if (poor) badStreak + 1 else 0
@@ -257,7 +278,7 @@ class PlayerActivity : Activity() {
         val bad = badStreak >= 2 && ping.enough()
         if (poor && !bad) return
         if (r.level != lastLevel && r.level != com.streamlink.core.PlayerStats.Level.MEASURING) {
-            if (bad || lastLevel != null) Graph.log(Area.NET, "Connection ${r.level.name.lowercase()}: ${ping.summary()}")
+            if (bad || lastLevel != null) Graph.log(Area.NET, "Connection ${r.level.name.lowercase()}: ${ping.summary()}; ${connection.pings(ping)}; ${com.streamlink.core.ConnectionCheck.linkText(connection.link)}")
             lastLevel = r.level
         }
         pill.visibility = if (bad) View.VISIBLE else View.GONE
@@ -477,6 +498,7 @@ class PlayerActivity : Activity() {
         releasePlayer()
         storm.reset()
         loads.reset()
+        connection.newPlay()
         loadHandled.clear()
         pictureSeen = false
         t0 = SystemClock.elapsedRealtime()
@@ -495,7 +517,8 @@ class PlayerActivity : Activity() {
             setParameters(buildUponParameters().setTunnelingEnabled(tunneling))
         }
         // Playlist-site requests keep the page's headers; other sites (CDN pieces) get only a browser's cross-site ones.
-        val data = FixingDataSource.Factory(HostSplitDataSource.Factory(src.url, network(src.headers), network(com.streamlink.core.HostHeaders.forOtherHost(src.headers))))
+        stamps = com.streamlink.core.LiveStamps()
+        val data = FixingDataSource.Factory(HostSplitDataSource.Factory(src.url, network(src.headers), network(com.streamlink.core.HostHeaders.forOtherHost(src.headers))), stamps)
         val p = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(data))
             .setTrackSelector(selector)
@@ -543,6 +566,9 @@ class PlayerActivity : Activity() {
         main.postDelayed(stallCheck, pictureLimit())
     }
 
+    /** How long a rescue that keeps this player may load. */
+    private fun rescueLimit() = if ((brain.state as? PlayerBrain.State.Rescuing)?.step == RescueStep.JUMP_TO_LIVE) AGAIN_PICTURE_MS else STALL_MS
+
     /** How long a start may take: less for a source that played a moment ago (a dead one must not hold up the switch). */
     private fun pictureLimit() = when ((brain.state as? PlayerBrain.State.Rescuing)?.step) {
         RescueStep.START_AGAIN, RescueStep.GO_BACK -> AGAIN_PICTURE_MS
@@ -571,12 +597,23 @@ class PlayerActivity : Activity() {
             else -> null
         }
 
+        override fun onLoadStarted(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, info: androidx.media3.exoplayer.source.LoadEventInfo, m: androidx.media3.exoplayer.source.MediaLoadData, retryCount: Int) {
+            if (m.dataType == C.DATA_TYPE_MEDIA) connection.pieceStarted(info.loadTaskId, now())
+        }
+
+        override fun onLoadCanceled(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, info: androidx.media3.exoplayer.source.LoadEventInfo, m: androidx.media3.exoplayer.source.MediaLoadData) {
+            connection.pieceEnded(info.loadTaskId)
+        }
+
         override fun onLoadCompleted(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, info: androidx.media3.exoplayer.source.LoadEventInfo, m: androidx.media3.exoplayer.source.MediaLoadData) {
+            connection.pieceEnded(info.loadTaskId)
+            if (m.dataType == C.DATA_TYPE_MEDIA) connection.pieceDone(info.bytesLoaded, info.loadDurationMs, m.mediaEndTimeMs - m.mediaStartTimeMs)
             val k = kind(m) ?: return
             loads.note(k, info.uri.host ?: "", ok = true, http = null, now = now())
         }
 
         override fun onLoadError(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, info: androidx.media3.exoplayer.source.LoadEventInfo, m: androidx.media3.exoplayer.source.MediaLoadData, error: java.io.IOException, wasCanceled: Boolean) {
+            connection.pieceEnded(info.loadTaskId)
             if (wasCanceled) return
             val k = kind(m) ?: return
             val http = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
@@ -605,7 +642,8 @@ class PlayerActivity : Activity() {
             windowChecked = true
             val url = sources.getOrNull(index)?.url
             val windowMs = list.durationUs / 1000
-            val pieceMs = list.targetDurationUs / 1000
+            // The longest piece as listed, rounded up (the list's own "target" is often a second more).
+            val pieceMs = ((list.segments.maxOfOrNull { it.durationUs } ?: list.targetDurationUs) + 999) / 1000
             val set = com.streamlink.core.LiveWindow.offsetFor(url, smoothNow()) // what this play was started with
             com.streamlink.core.LiveWindow.remember(url, windowMs, pieceMs)
             // Behind the newest listed piece, by the playlist itself: works without time stamps and whatever they say.
@@ -663,6 +701,19 @@ class PlayerActivity : Activity() {
             when (state) {
                 Player.STATE_BUFFERING -> {
                     main.removeCallbacks(stallCheck)
+                    // A rescue's own loading (the jump back to live) is not a stall: it gets its time, then the next step.
+                    // Build 385 counted it, called it a stall storm and gave up within the same second.
+                    if (brain.state is PlayerBrain.State.Rescuing) {
+                        main.postDelayed(stallCheck, rescueLimit())
+                        return
+                    }
+                    // Nor is the loading after the viewer's own Go live or Play.
+                    if (now() - askedAt < 1_500) {
+                        stallWait = STALL_MS
+                        main.postDelayed(stallCheck, stallWait)
+                        return
+                    }
+                    Graph.log(Area.NET, connection.stall(now(), ping, player?.let { it.bufferedPosition - it.currentPosition } ?: 0L))
                     // Stalling twice in 30 s with 6+ s of video already downloaded: the tunneled path, not the network.
                     player?.takeIf { tunnelEngaged() }?.let { pl ->
                         val ahead = pl.bufferedPosition - pl.currentPosition
@@ -677,7 +728,7 @@ class PlayerActivity : Activity() {
                         // Judged only once a fresh start didn't cure it.
                         val again = mayStartAgain()
                         if (!again) sources.getOrNull(index)?.let { Graph.facts.put(Facts.BAD_SOURCE, badKey(it.url), "1") }
-                        return problem(Failure.STALL_STORM, "${storm.count()} stalls within a minute" + if (again) "" else "; this stream is tried last for 4 h")
+                        return problem(Failure.STALL_STORM, "${com.streamlink.core.StallStorm.STALLS} stalls within a minute" + if (again) "" else "; this stream is tried last for 4 h")
                     }
                     // Low delay keeps running dry (2 stalls in 3 min): smooth delay for the rest of this watch.
                     if (!smoothNow()) {
@@ -787,7 +838,7 @@ class PlayerActivity : Activity() {
 
     private fun onStall() {
         if (away) return
-        if (pictureSeen) problem(Failure.STALLED, "no new video for ${stallWait / 1000} s")
+        if (pictureSeen) problem(Failure.STALLED, "no new video for ${(if (brain.state is PlayerBrain.State.Rescuing) rescueLimit() else stallWait) / 1000} s")
         else problem(Failure.NO_VIDEO, "no picture after ${pictureLimit() / 1000} s")
     }
 
@@ -880,7 +931,15 @@ class PlayerActivity : Activity() {
         when (step) {
             RescueStep.JUMP_TO_LIVE -> {
                 val p = player
-                if (p != null) { p.seekToDefaultPosition(); p.prepare(); main.postDelayed(stallCheck, STALL_MS) }
+                if (p != null) {
+                    // After an error the player opens the stream anew, so its stamps may be set anew too: the jump then
+                    // lands where a start would, not on the oldest piece again.
+                    if (p.playbackState == Player.STATE_IDLE) stamps.startOver()
+                    p.seekToDefaultPosition()
+                    p.prepare()
+                    main.removeCallbacks(stallCheck)
+                    main.postDelayed(stallCheck, AGAIN_PICTURE_MS)
+                }
                 else if (sources.getOrNull(index) != null) play(index) // a switch had already closed the player
                 else main.post { effects(brain.on(Event.StepEmpty(now(), "no stream to jump in"), facts())) }
             }
@@ -1132,6 +1191,7 @@ class PlayerActivity : Activity() {
 
     private fun playPause() {
         val p = player ?: return
+        askedAt = now()
         p.playWhenReady = !p.playWhenReady
         showBar()
     }
@@ -1139,6 +1199,7 @@ class PlayerActivity : Activity() {
     private fun goLive() {
         val p = player ?: return
         Graph.log(Area.PLAY, "Viewer pressed Go live")
+        askedAt = now()
         p.seekToDefaultPosition()
         p.playWhenReady = true
         showBar()

@@ -32,8 +32,7 @@ class FixingDataSource(private val up: DataSource, private val stamps: LiveStamp
     }
 
     /** One per play: its [LiveStamps] must be shared by all of the play's playlists and by no other play. */
-    class Factory(private val up: DataSource.Factory) : DataSource.Factory {
-        private val stamps = LiveStamps()
+    class Factory(private val up: DataSource.Factory, private val stamps: LiveStamps = LiveStamps()) : DataSource.Factory {
         override fun createDataSource(): DataSource = FixingDataSource(up.createDataSource(), stamps)
     }
 

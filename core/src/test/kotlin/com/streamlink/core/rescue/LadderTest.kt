@@ -7,13 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LadderTest {
-    @Test fun everyOrderEndsInGiveUpExceptBehindLive() {
-        for (f in Failure.values()) {
-            val o = Ladder.order(f)
-            if (f == Failure.BEHIND_LIVE) continue
-            assertEquals("$f", RescueStep.GIVE_UP, o.last())
-        }
-        assertEquals(RescueStep.JUMP_TO_LIVE, Ladder.order(Failure.BEHIND_LIVE, behindLiveAgain = true).last())
+    @Test fun everyOrderEndsInGiveUp() {
+        for (f in Failure.values()) for (again in listOf(false, true)) assertEquals("$f", RescueStep.GIVE_UP, Ladder.order(f, behindLiveAgain = again).last())
+    }
+
+    @Test fun aFailedJumpToLiveIsNotTheEnd() {
+        // Build 385 report, 2026-12-25: "jump back to live found nothing", then "nothing left to try" with 8 other sites untried.
+        val o = Ladder.order(Failure.BEHIND_LIVE)
+        assertEquals(RescueStep.JUMP_TO_LIVE, o.first())
+        val f = Facts(playing = true, canStartAgain = true, hasOtherSite = true, reloadsLeft = false)
+        assertEquals(RescueStep.START_AGAIN, Ladder.next(o, 1, f)!!.second)
+        assertEquals(RescueStep.OTHER_SITE, Ladder.next(o, 2, f)!!.second)
+        assertTrue(o.indexOf(RescueStep.RELOAD_PAGE) > 0)
     }
 
     @Test fun noOrderRepeatsAStep() {

@@ -4,6 +4,19 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Next: the jump to live gets its time, 9 s in reserve, connection check** (2026-12-25, build 385 report; user: "Push").
+  Core tests pass, the Next code compiles against Android's classes in the session; not tested on the TV. The report: 58 s of
+  play, 3 stalls, "fell behind live", the jump back to live, and in the same second "keeps stalling" and "nothing left to
+  try" with 8 other sites untried. (1) The jump's own loading was counted as the 4th stall. Loading during a rescue, or right
+  after the viewer's Go live / Play, is no longer a stall; the jump has 10 s; after it come the same source again, the page and
+  the other sites (it used to be the only step). (2) Build 384 started 6 s behind live on a 12 s list; that was too little in
+  reserve on a connection just fast enough (simulation, stalls in 10 min: 12 s about 1, 9 s about 2, 6 s about 5; no
+  difference on a fast one). Now one piece off the oldest (`LiveWindow.START_MARGIN` 1, measured with the longest listed
+  piece, not the list's "target"), and a jump after an error sets the time stamps anew so it lands there too. Sports still has
+  1.5. (3) `ConnectionCheck` + `NetLook`: one "TV connection: ..." line per watch and one "Stall N: ..." line per stall with
+  router and internet ping, Wi-Fi band and signal, download speed against need, and where it points to. Why: fast internet on
+  the phone, red ping on the TV (VPN off), yet no "Connection slow" line in this report. Check on the TV: phone checks
+  stall-lines, jump-to-live; then decide from the "Points to" words whether it is the TV's Wi-Fi or the site.
 - **Next: start the same source again first, and go back to it** (2026-12-25, user: "it'll try to swap sources, take a
   while, and then I'll just manually go back to the first source and it'll be fine", then "Yes go"). Core tests pass, the Next
   code compiles against Android's classes in the session; not tested on the TV. Replaces "another source at once" for a

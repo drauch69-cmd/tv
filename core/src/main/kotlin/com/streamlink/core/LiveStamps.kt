@@ -18,6 +18,10 @@ class LiveStamps {
     var shiftMs: Long? = null
         private set
 
+    /** The player is about to open the stream anew after an error (it places all pieces afresh): decide the shift again. */
+    @Synchronized
+    fun startOver() { shiftMs = null }
+
     @Synchronized
     fun apply(bytes: ByteArray, nowMs: Long): ByteArray {
         val text = String(bytes, Charsets.UTF_8)

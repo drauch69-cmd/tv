@@ -147,8 +147,9 @@ object Ladder {
     /** The order for [f]. [behindLiveAgain]: the 2nd fall behind live within 2 minutes while playing. */
     fun order(f: Failure, behindLiveAgain: Boolean = false, corroboratedRefusal: Boolean = false): List<RescueStep> = when (f) {
         Failure.BEHIND_LIVE ->
-            if (behindLiveAgain) listOf(RescueStep.START_AGAIN, RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.JUMP_TO_LIVE)
-            else listOf(RescueStep.JUMP_TO_LIVE)
+            if (behindLiveAgain) listOf(RescueStep.START_AGAIN, RescueStep.READY_BACKUP, RescueStep.SITE_PAGE, RescueStep.OTHER_SITE, RescueStep.JUMP_TO_LIVE,
+                RescueStep.RELOAD_PAGE, RescueStep.GIVE_UP)
+            else listOf(RescueStep.JUMP_TO_LIVE) + AFTER_STALL
         Failure.TUNNEL_AUDIO -> listOf(RescueStep.NO_TUNNEL) + TAIL
         Failure.BROKEN_SECURE -> listOf(RescueStep.REASK_MAIN, RescueStep.START_AGAIN) + TAIL
         Failure.REFUSED, Failure.EXPIRED_LINK -> listOf(

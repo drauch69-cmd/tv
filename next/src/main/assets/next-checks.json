@@ -1,5 +1,13 @@
 [
   {
+    "id": "stall-lines",
+    "text": "After a laggy stream, the report has a \"TV connection\" line and a \"Stall 1: …\" line for each stall, ending in \"Points to …\" (the TV's Wi-Fi, the internet line, or the site). Send that report."
+  },
+  {
+    "id": "jump-to-live",
+    "text": "When a stream falls behind, it comes back by itself within about 10-20 seconds or moves to another site; it no longer jumps straight to \"No working stream\" while other sites are left."
+  },
+  {
     "id": "same-source-first",
     "text": "When a stream that was playing breaks, the app first starts the same source again (loading screen says \"Starting this source again\") and it usually comes back within a few seconds, without swapping to another source."
   },
@@ -9,7 +17,7 @@
   },
   {
     "id": "short-list-start",
-    "text": "Play a game on the site that kept falling behind: it starts normally (the very first start may blink once), and the menu shows a real delay (like \"6 s behind live\") instead of always \"At live\". Over a game, fewer \"fell behind live\" and \"video pieces failing\" in the report."
+    "text": "Play a game on the site that kept falling behind: it starts normally (the very first start may blink once), and the menu shows a real delay (like \"9 s behind live\") instead of always \"At live\". Over a game, fewer \"fell behind live\" and \"video pieces failing\" in the report."
   },
   {
     "id": "plays-as-smooth",

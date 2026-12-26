@@ -6,13 +6,13 @@ import org.junit.Test
 
 class LiveWindowTest {
     @Test fun smoothOnFourShortPiecesMovesInsideTheList() {
-        // netanyahu: 4 pieces of 3 s; smooth (20 s) was clamped to the first piece (12 s behind).
-        assertEquals(7_500L, LiveWindow.correctedOffsetMs(12_000, 3_000, 12_000, 20_000))
+        // netanyahu: 4 pieces of 3 s; smooth (20 s) was clamped to the first piece (12 s behind). One piece off it.
+        assertEquals(9_000L, LiveWindow.correctedOffsetMs(12_000, 3_000, 12_000, 20_000))
     }
 
     @Test fun smoothOnThreeFourSecondPieces() {
-        // chatgpt relay: 3 pieces of 4 s -> 12 s list, too short for both margins: the middle (6 s behind).
-        assertEquals(6_000L, LiveWindow.correctedOffsetMs(12_000, 4_000, 12_000, 20_000))
+        // chatgpt relay: 3 pieces of 4 s -> 12 s list: the second one.
+        assertEquals(8_000L, LiveWindow.correctedOffsetMs(12_000, 4_000, 12_000, 20_000))
     }
 
     @Test fun longListKeepsTwentySeconds() {
@@ -21,17 +21,19 @@ class LiveWindowTest {
     }
 
     @Test fun lowDelayDefaultIsLeftAlone() {
-        // 4 pieces of 5 s: Media3's default 3 pieces back (15 s) leaves half a piece; moves to 12.5 s.
-        assertEquals(12_500L, LiveWindow.correctedOffsetMs(20_000, 5_000, 15_000, 15_000))
+        // 4 pieces of 5 s: Media3's default 3 pieces back (15 s) is one piece off the oldest.
+        assertNull(LiveWindow.correctedOffsetMs(20_000, 5_000, 15_000, 15_000))
         // ...but 6 pieces of 5 s with 15 s behind is fine.
         assertNull(LiveWindow.correctedOffsetMs(30_000, 5_000, 15_000, 15_000))
     }
 
     @Test fun aStartAtThePieceBeforeTheAskedDelayIsLeftAlone() {
-        // 4 pieces of 5 s, started 12.5 s behind: the player begins at a piece's start, so 15 s. Not a reason to start again.
-        assertNull(LiveWindow.correctedOffsetMs(20_000, 5_000, 15_000, 20_000, 12_500))
+        // Pieces of 5, 7, 6 and 6 s asked to start 17 s behind (the 7 s piece is the measure): the player begins at the
+        // second piece, 19 s behind. Not a reason to start again.
+        assertNull(LiveWindow.correctedOffsetMs(24_000, 7_000, 19_000, 20_000, 17_000))
         // Pinned to the oldest piece all the same: start again.
-        assertEquals(12_500L, LiveWindow.correctedOffsetMs(20_000, 5_000, 20_000, 20_000, 12_500))
+        assertEquals(9_009L, LiveWindow.correctedOffsetMs(12_012, 3_003, 12_012, 20_000, 9_009))
+        assertNull(LiveWindow.correctedOffsetMs(12_012, 3_003, 9_009, 20_000, 9_009))
     }
 
     @Test fun nonsenseIsIgnored() {
@@ -44,8 +46,10 @@ class LiveWindowTest {
         val url = "https://a.example/hls/mono.ts.m3u8?t=1"
         assertNull(LiveWindow.offsetFor(url, true))
         LiveWindow.remember(url, 16_000, 5_000)
-        assertEquals(8_000L, LiveWindow.offsetFor(url, true))   // 16 - 7.5 = 8.5 < 10 (2 pieces): the middle
-        assertEquals(8_000L, LiveWindow.offsetFor(url, false))
+        assertEquals(11_000L, LiveWindow.offsetFor(url, true))   // one piece off the oldest
+        assertEquals(11_000L, LiveWindow.offsetFor(url, false))
+        LiveWindow.remember(url, 12_000, 6_000)
+        assertEquals(6_000L, LiveWindow.offsetFor(url, true))    // two pieces: the newer one
         LiveWindow.remember(url, 60_000, 6_000)
         assertEquals(20_000L, LiveWindow.offsetFor(url, true))  // long list: smooth keeps 20 s
         assertEquals(18_000L, LiveWindow.offsetFor(url, false)) // low delay: 3 pieces

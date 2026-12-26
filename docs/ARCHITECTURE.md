@@ -531,7 +531,7 @@ Home featured card: the photo covers the whole card (260 dp tall, about 3.3:1 on
   audio-starve verdict; `lowDelayCheck` ignores stalls within 10 s of prepare or with no piece bytes for 4 s.
   Short live playlists (`LiveWindow`, 2026-11-22, build 314): the first fresh live playlist after each prepare is
   remembered per stream; if the play point is unsafe the play restarts (no seek: a seek mid-download broke every start
-  in build 313) with the target offset set up front: 1.5 pieces after the oldest listed piece / 2 from the newest
+  in build 313) with the target offset set up front: 1.5 pieces (Next: 1) after the oldest listed piece / 2 from the newest
   (middle if too short), smooth and low delay alike. Smooth has no 12 s minimum (it pinned short lists to their oldest piece).
   Low-delay mode switches to smooth after 2 empty stalls in 3 min (`PlaybackSigns.DRY_WINDOW_MS`; was 60 s) and
   remembers the main playlist's server for 6 h (`LowDelayMemory`): its next plays start on smooth ("Low delay ran out of
@@ -555,6 +555,14 @@ Home featured card: the photo covers the whole card (260 dp tall, about 3.3:1 on
   the trouble began), the switch is not counted and its page counts as untried. A switch that comes back empty with no other
   switch left also goes back before reload / give up. If going back fails, the brain goes on at the saved step; it goes back at
   most once in 5 min, so the replacement then gets the normal 30 s.
+  The first fall behind live runs `JUMP_TO_LIVE` (10 s, `rescueLimit`) and then the whole after-stall order. While a rescue
+  runs, buffering is that rescue's own loading: never a stall, never part of a stall storm.
+- **Where a stall comes from** (`ConnectionCheck`, core; `NetLook`, next; 2026-12-25). Every 3 s, with the ping: a TCP answer
+  from the router (port 80, refused counts; given up after 3 misses if it never answers) and the Wi-Fi band, signal, link
+  speed, cable, VPN. From the player's load events: size and time of the last 5 video pieces and the one in progress. Lines
+  (NET): "TV connection: ..." once 3 pings are in, "Stall N: ..." per stall, ending in "Points to the TV's Wi-Fi" (router slow
+  too), "the internet line", "the site's server" (ping fine, piece slow), "the site (its new video came late)" or "the TV's own
+  playback" (3 s+ was ready). A pointer, not proof. No names or addresses are logged.
 - **One sample per picture** (`FrameSplitter`, core, used by Next's `LenientH264Reader`; 2026-12-25): once the stream has sent
   a frame marker (access unit delimiter), markers decide where frames begin; a new picture without one still splits. Media3's
   own "detect access units" check is true for every unit after a picture and gave the decoder about 4 buffers per frame. Streams

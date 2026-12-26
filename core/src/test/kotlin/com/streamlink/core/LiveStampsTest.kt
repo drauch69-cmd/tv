@@ -32,6 +32,14 @@ class LiveStampsTest {
         assertEquals(list(24709, "X"), a.replace(Regex("DATE-TIME:.*"), "DATE-TIME:X"))
     }
 
+    @Test fun aNewOpeningDecidesAgain() {
+        val s = LiveStamps()
+        s.run(list(1, "2026-12-26T02:09:10Z"), "2026-12-26T02:09:06Z")
+        s.startOver()
+        val b = s.run(list(20, "2026-12-26T02:10:10Z"), "2026-12-26T02:10:09Z")
+        assertEquals(at("2026-12-26T02:10:09Z"), LiveStamps.newestEndMs(b))
+    }
+
     @Test fun stampsBehindTheClockMoveForward() {
         val s = LiveStamps()
         val a = s.run(list(1, "2026-12-26T02:00:00Z"), "2026-12-26T02:01:12.012Z")

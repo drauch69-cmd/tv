@@ -82,6 +82,15 @@ class GoBackTest {
         assertFalse(gaveUp)
     }
 
+    @Test fun aFailedJumpToLiveGoesOnToTheSameSourceAndThenOtherSites() {
+        // Build 385 report, 2026-12-25 20:49:44: this ended in "nothing left to try".
+        play()
+        assertEquals(RescueStep.JUMP_TO_LIVE, feed(Event.Problem(Failure.BEHIND_LIVE, 59_000), on))
+        assertEquals(RescueStep.START_AGAIN, feed(Event.StepEmpty(69_000), on))
+        assertEquals(RescueStep.OTHER_SITE, feed(Event.StepEmpty(79_000), off.copy(reloadsLeft = false)))
+        assertFalse(gaveUp)
+    }
+
     @Test fun aSlowReplacementGoesBackToTheFirstSource() {
         play()
         feed(Event.Problem(Failure.PIECES_FAILING, 90_000), on)
