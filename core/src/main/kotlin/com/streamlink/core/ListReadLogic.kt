@@ -96,6 +96,13 @@ object ListReadLogic {
         else -> 2 * 60 * 60_000L
     }
 
+    /** The timer's next try after the 1st and 2nd bad read in a row (Next): a site that is away for a few minutes doesn't use up its three tries at once. */
+    fun retryMs(streak: Int): Long = when (streak) {
+        1 -> 2 * 60_000L
+        2 -> 5 * 60_000L
+        else -> 0L
+    }
+
     // ---- Read only when it can matter (user, 2026-11-20) ----
 
     /** A list with nothing on now or soon is still re-read this often, to catch newly posted games. */
@@ -133,4 +140,40 @@ object ListReadLogic {
 
     /** Two looks in a row gave the same non-empty events. */
     fun stable(previousKey: String?, key: String): Boolean = key.isNotEmpty() && key == previousKey
+
+    /** From this long after the first paint the events are looked at even while the page keeps changing. */
+    const val LOOK_AFTER_MS = 3_000L
+    /** A loaded page that never stops changing is read after this long. */
+    const val SETTLE_MAX_MS = 15_000L
+
+    /** What to do at one poll: wait, look at the events (finish when two looks agree), or read the page now. */
+    enum class Step { WAIT, LOOK, READ }
+
+    /**
+     * [unchanged]: polls in a row with nothing new; [complete]: the whole page is loaded; [waitedMs]: since the first
+     * paint; [looks]: looks so far that found events. A quiet page that is still loading (its list may be on the way) is
+     * only looked at, never read as empty. Next only; Sports has its own older rule in IndexReader.
+     */
+    fun step(unchanged: Int, complete: Boolean, waitedMs: Long, looks: Int): Step = when {
+        complete && (unchanged >= 2 || waitedMs >= SETTLE_MAX_MS) -> Step.READ
+        looks >= MAX_LOOKS -> Step.READ
+        unchanged >= 2 || waitedMs >= LOOK_AFTER_MS -> Step.LOOK
+        else -> Step.WAIT
+    }
+
+    // ---- which list is read next (Next) ----
+
+    /**
+     * The list to read next from [queue]: one the screen in front shows ([wanted]) before the others, in order. While a
+     * head start uses the hidden browser ([headStart]) only lists that need none ([light]: a data file or the quick way)
+     * go; null = nothing can start now.
+     */
+    fun pickNext(queue: Collection<String>, wanted: Set<String>, headStart: Boolean, light: (String) -> Boolean): String? {
+        val can = if (headStart) queue.filter(light) else queue
+        return can.firstOrNull { it in wanted } ?: can.firstOrNull()
+    }
+
+    /** The TV itself had no internet: says nothing about the list, so it doesn't count towards its back-off. */
+    fun isOffline(result: ListResult): Boolean =
+        result.error?.let { it.contains("ERR_INTERNET_DISCONNECTED") || it.contains("ERR_NETWORK_CHANGED") } ?: false
 }

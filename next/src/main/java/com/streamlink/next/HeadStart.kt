@@ -21,10 +21,14 @@ object HeadStart {
     private var pending: Runnable? = null
     private val rule = com.streamlink.core.HeadStartRule(KEEP_MS)
 
-    /** A search is running: list reads wait for it ([Lists]), so only one of them starts a hidden browser at a time. */
+    /** The focus left the searched card while lists wait: stop that search (a redraw moves the focus away for a moment only). */
+    private val leave = Runnable { if (running != null && Lists.waiting) drop() }
+
+    /** A search is running: lists that need the browser wait for it ([Lists]), so only one of them starts one at a time. */
     val busy: Boolean get() = running != null
 
     const val FOCUS_MS = 1_500L
+    private const val LEAVE_MS = 300L
     const val KEEP_MS = 3 * 60_000L
 
     fun enabled() = Graph.settings.bool("head_start", true)
@@ -33,6 +37,8 @@ object HeadStart {
     fun focused(holder: ViewGroup, url: String?) {
         pending?.let { main.removeCallbacks(it) }
         pending = null
+        main.removeCallbacks(leave)
+        if (running != null && url != running) main.postDelayed(leave, LEAVE_MS)
         if (url == null || !enabled()) return
         if (!rule.shouldLook(url, running, ready?.first, ready?.third ?: 0L, SystemClock.elapsedRealtime())) return
         pending = Runnable { start(holder, url) }.also { main.postDelayed(it, FOCUS_MS) }
@@ -40,6 +46,9 @@ object HeadStart {
 
     private fun start(holder: ViewGroup, url: String) {
         if (Graph.mode != Mode.Idle) return
+        // A list that waited for the last search has its turn first (at most [Lists.TURN_MS]).
+        val turn = Lists.turnLeftMs()
+        if (turn > 0) { pending = Runnable { start(holder, url) }.also { main.postDelayed(it, minOf(turn, 500L)) }; return }
         finder?.cancel()
         running = url
         Graph.log(Area.FIND, "Head start: looking for ${UrlText.host(url)}'s stream while its card has the focus")
@@ -56,6 +65,11 @@ object HeadStart {
     fun stop() {
         pending?.let { main.removeCallbacks(it) }
         pending = null
+        main.removeCallbacks(leave)
+        drop()
+    }
+
+    private fun drop() {
         finder?.cancel()
         finder = null
         if (running != null) Lists.resume()

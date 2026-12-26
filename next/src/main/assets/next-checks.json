@@ -1,5 +1,13 @@
 [
   {
+    "id": "lists-faster",
+    "text": "Open the app after it has been closed a while: the lists fill in clearly faster than before (each site is slow once after this update). Report shows \"Read N events … in … s\", mostly under 10 s."
+  },
+  {
+    "id": "list-opened-first",
+    "text": "While Home is still reading, open one of your lists: it is read right away (updating…, then updated just now), not after the others, and it shows the same games as before."
+  },
+  {
     "id": "lists-stay-fresh",
     "text": "With Head start on, leave Home open on a live game's card for about 10 minutes: the lists keep updating by themselves (each list's screen says how long ago it was updated)."
   },

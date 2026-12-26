@@ -110,4 +110,48 @@ class ListReadLogicTest {
         assertFalse(ListReadLogic.stable("", ListReadLogic.eventsKey(emptyList()))) // two empty looks are not "stable"
         assertEquals(4, ListReadLogic.MAX_LOOKS)
     }
+
+    @Test fun aLoadedQuietPageIsReadAndALoadingOneOnlyLookedAt() {
+        val s = ListReadLogic.Step.WAIT; val look = ListReadLogic.Step.LOOK; val read = ListReadLogic.Step.READ
+        assertEquals(s, ListReadLogic.step(0, false, 700, 0))
+        assertEquals(s, ListReadLogic.step(1, true, 1_400, 0))
+        assertEquals(read, ListReadLogic.step(2, true, 2_100, 0))
+        assertEquals(look, ListReadLogic.step(2, false, 2_100, 0)) // menus are there, the list may be on its way
+        assertEquals(look, ListReadLogic.step(9, false, 20_000, 0)) // never read as empty while loading
+        assertEquals(look, ListReadLogic.step(0, true, 3_000, 0)) // a ticker keeps it changing
+        assertEquals(look, ListReadLogic.step(0, true, 14_000, 3))
+        assertEquals(read, ListReadLogic.step(0, true, 15_000, 0))
+        assertEquals(read, ListReadLogic.step(0, false, 8_000, 4)) // events there, but a countdown changes every look
+    }
+
+    @Test fun theListOnScreenGoesFirst() {
+        val q = listOf("a", "b", "c")
+        assertEquals("a", ListReadLogic.pickNext(q, emptySet(), false) { false })
+        assertEquals("c", ListReadLogic.pickNext(q, setOf("c"), false) { false })
+        assertEquals("b", ListReadLogic.pickNext(q, setOf("c", "b"), false) { false })
+        assertEquals("a", ListReadLogic.pickNext(q, setOf("x"), false) { false })
+        assertEquals(null, ListReadLogic.pickNext(emptyList(), setOf("x"), false) { true })
+    }
+
+    @Test fun onlyListsWithoutABrowserGoDuringAHeadStart() {
+        val q = listOf("a", "b", "c")
+        assertEquals(null, ListReadLogic.pickNext(q, setOf("a"), true) { false })
+        assertEquals("b", ListReadLogic.pickNext(q, setOf("a"), true) { it != "a" })
+        assertEquals("c", ListReadLogic.pickNext(q, setOf("c"), true) { it != "a" })
+    }
+
+    @Test fun triesAfterABadReadAreSpacedOut() {
+        assertEquals(0L, ListReadLogic.retryMs(0))
+        assertEquals(2 * 60_000L, ListReadLogic.retryMs(1))
+        assertEquals(5 * 60_000L, ListReadLogic.retryMs(2))
+        assertEquals(0L, ListReadLogic.retryMs(3)) // the hold takes over
+        assertTrue(ListReadLogic.backoffMs(3) > ListReadLogic.retryMs(2))
+    }
+
+    @Test fun noInternetIsNotTheListsFault() {
+        fun r(e: String?) = ListResult("https://s.example/", "", emptyList(), "automatic", e)
+        assertTrue(ListReadLogic.isOffline(r("Could not open the page (net::ERR_INTERNET_DISCONNECTED)")))
+        assertFalse(ListReadLogic.isOffline(r("Could not open the page (net::ERR_CONNECTION_REFUSED)")))
+        assertFalse(ListReadLogic.isOffline(r(null)))
+    }
 }

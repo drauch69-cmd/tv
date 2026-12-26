@@ -121,8 +121,8 @@ class BrowseActivity : Activity() {
         Graph.mode = Mode.Idle
         Lists.onChange(changed)
         Scores.onChange(changed)
-        Lists.attach(holder)
         Lists.refreshStale()
+        Lists.attach(holder, Lists.all().filter { league == CHANNELS || it.has(league) }.map { it.id }.toSet())
         build()
         main.postDelayed(object : Runnable { override fun run() { build(); main.postDelayed(this, 30_000) } }, 30_000)
     }

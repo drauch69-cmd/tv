@@ -4,6 +4,22 @@ Running log. Update it in the same session a decision is made or an item opens o
 Newest open items first. When an item closes, move it to "Decisions" (or delete it if it no longer matters).
 
 ## Open items
+- **Next: lists read faster** (2026-12-25, user: "taking a really long time to read lists", then "Go a"). Core tests pass, the
+  Next code compiles against Android's classes in the session; not tested on the TV. (1) One failed quick read (no games on
+  the page, Wi-Fi away, a full download pool) sent the whole site to the browser for 7 days. Now `QuickLogic.learn` decides
+  after the browser has read: 2 misses in a row while the browser finds events, an empty page proves nothing, no answer =
+  tested again in 2 h. Saved "browser" verdicts from builds up to 382 ("b:") read as unknown, so each site is tested once
+  more (one slow read each). (2) Browser reads end as in Sports: looks from the first paint, done when two looks give the
+  same events (`ListReadLogic.step`); a page still loading is never read as empty. On test pages in desktop Chrome with a
+  12 s ad: 14-18 s before, 4-7 s now, same events; no-ad pages the same. A page that can't be opened no longer empties the
+  saved list, a page that stops answering ends at 30 s, no internet doesn't count towards the 3-strikes hold,
+  and the tries before that hold are 2 and 5 min apart. (3) The
+  screen in front has its lists read first (list screen, league page); data-file and quick lists no longer wait for a head
+  start; a list that waited gets its turn (max 8 s) before the next head start, and moving off a card ends its search when
+  lists wait. (4) List downloads have their own threads (`Net.lists`). Still so: changing screens starts the running read
+  over (it goes back to the front of the line, after the new screen's lists); a quick site is checked against the browser
+  once a day. Check on the TV: "Events stopped changing after …", "Read N events (… quick way) in …" lines; phone checks
+  lists-faster, list-opened-first.
 - **Next: five fixes from the 2026-12-22 review** (user: "Go"; full review in the project doc `next-review-2026-12-22`).
   Core tests pass and the Next code compiles against Android's classes in the session; not tested on the TV.
   (1) A head start left the app's mode on "Finding", so list reads, further head starts and automatic update checks

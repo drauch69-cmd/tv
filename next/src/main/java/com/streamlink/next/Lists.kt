@@ -2,6 +2,7 @@ package com.streamlink.next
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.ViewGroup
 import com.streamlink.core.CachedList
 import com.streamlink.core.ListCachePolicy
@@ -25,8 +26,9 @@ import java.util.UUID
 
 /**
  * The user's saved lists (StreamLink Next): the lists themselves (in settings), the last read of each (a file), the
- * site recipes, and the one reading queue. One read at a time, in the hidden holder of the screen in front; reads
- * pause while a stream is being found or played and carry on after. Screens listen with [onChange].
+ * site recipes, and the one reading queue. One read at a time, in the hidden holder of the screen in front, that
+ * screen's own lists first; reads pause while a stream is being found or played and carry on after. A list that needs
+ * the browser waits for a running head start, then has its turn before the next one. Screens listen with [onChange].
  */
 object Lists {
     private val main = Handler(Looper.getMainLooper())
@@ -37,6 +39,14 @@ object Lists {
     private var reader: ListReader? = null
     private var readingId: String? = null
     private var holder: ViewGroup? = null
+    /** The lists the screen in front shows: read before the others. */
+    private var wanted: Set<String> = emptySet()
+    /** Lists wait for a head start to end. */
+    var waiting = false
+        private set
+    /** When a list that waited for a head start began its read; 0 = none is running. */
+    private var turnFrom = 0L
+    const val TURN_MS = 8_000L
     @Volatile private var recipes: List<ListRecipe> = emptyList()
 
     const val FRESH_MS = 5 * 60 * 1000L
@@ -93,6 +103,7 @@ object Lists {
     private fun refreshDue() {
         val now = System.currentTimeMillis()
         val games = Scores.games()
+        var added = false
         all().forEach { l ->
             val c = cached(l.id)
             val items = c?.result?.items.orEmpty()
@@ -101,6 +112,7 @@ object Lists {
             val host = com.streamlink.core.UrlText.host(l.url)
             val streak = bad[l.id]?.streak ?: 0
             val lastBad = bad[l.id]?.lastAt ?: 0L
+            if (now - lastBad < ListReadLogic.retryMs(streak)) return@forEach
             val wait = ListReadLogic.backoffMs(streak)
             if (wait > 0 && now - lastBad < wait) {
                 // Once per hold (build 377 logged every list's countdown again every minute).
@@ -110,8 +122,10 @@ object Lists {
                 return@forEach noteOnce(l.id, "List: skipped $host (nothing on now or soon; read again within 2 h)")
             }
             noteOnce(l.id, "")
-            read(l.id, due = true)
+            if (l.id != readingId && l.id !in queue) { queue.addLast(l.id); added = true }
         }
+        // All queued first, so the screen's own lists can go before the others.
+        if (added) { changed(); next() }
     }
 
     // ---- the lists ----
@@ -185,11 +199,17 @@ object Lists {
 
     // ---- reading ----
 
-    /** Screens give the queue somewhere to draw its hidden browser; the newest screen wins. */
-    fun attach(h: ViewGroup) { holder = h; next() }
+    /**
+     * Screens give the queue somewhere to draw its hidden browser; the newest screen wins. [wanted]: the lists it shows,
+     * read first. Ask for reads before attaching, so they are in the queue when it goes on.
+     */
+    fun attach(h: ViewGroup, wanted: Set<String> = emptySet()) { holder = h; this.wanted = wanted; main.post { next() } }
     fun detach(h: ViewGroup) {
         if (holder !== h) return
         holder = null
+        wanted = emptySet()
+        waiting = false
+        turnFrom = 0L
         reader?.cancel(); reader = null
         readingId?.let { queue.addFirst(it) }
         readingId = null
@@ -198,11 +218,12 @@ object Lists {
     /** A screen opened: reads the lists that are due (see [refreshDue]). */
     fun refreshStale() = main.post { refreshDue() }
 
-    /** Queues a read (any thread; the queue lives on the main thread). [due]: the timer already decided. */
-    fun read(id: String, force: Boolean = false, due: Boolean = false) {
+    /** Queues a read (any thread; the queue lives on the main thread). [force]: now, before the lists already waiting. */
+    fun read(id: String, force: Boolean = false) {
         main.post {
-            if (id == readingId || id in queue) return@post
-            if (!force && !due && (cached(id)?.readAt ?: 0L) > System.currentTimeMillis() - FRESH_MS) return@post
+            if (id == readingId) return@post
+            if (id in queue) { if (!force) return@post else queue.remove(id) }
+            if (!force && (cached(id)?.readAt ?: 0L) > System.currentTimeMillis() - FRESH_MS) return@post
             if (force) queue.addFirst(id) else queue.addLast(id)
             changed()
             next()
@@ -212,11 +233,23 @@ object Lists {
     /** A head start ended: the reads that waited for it go on. */
     fun resume() { main.post { next() } }
 
+    /** How long the next head start must still wait: a list that waited for the last one is having its turn. */
+    fun turnLeftMs(): Long = if (turnFrom == 0L) 0L else (TURN_MS - (SystemClock.elapsedRealtime() - turnFrom)).coerceAtLeast(0L)
+
     private fun next() {
-        if (reader != null || Graph.mode != Mode.Idle || HeadStart.busy) return
+        if (reader != null || Graph.mode != Mode.Idle) return
         val h = holder ?: return
-        val id = queue.removeFirstOrNull() ?: return
-        val list = get(id) ?: return next()
+        val headStart = HeadStart.busy
+        val lists = all().associateBy { it.id }
+        queue.removeAll { it !in lists } // removed meanwhile
+        val id = ListReadLogic.pickNext(queue, wanted, headStart) { ListReader.light(lists.getValue(it).url, recipes) }
+        if (id == null) { waiting = queue.isNotEmpty(); return }
+        queue.remove(id)
+        val list = lists.getValue(id)
+        if (!headStart) {
+            turnFrom = if (waiting) SystemClock.elapsedRealtime() else 0L
+            waiting = false
+        }
         readingId = id
         changed()
         val self = arrayOfNulls<ListReader>(1)
@@ -229,9 +262,14 @@ object Lists {
     private fun done(id: String, r: ListResult, landed: String = "") {
         reader = null
         readingId = null
+        turnFrom = 0L
         val now = System.currentTimeMillis()
         val list = get(id)
-        if (ListReadLogic.isBad(r)) {
+        if (ListReadLogic.isOffline(r)) {
+            // The TV had no internet: not the list's fault, so no back-off. The lists waiting would fail the same way; the
+            // timer asks for them all again within a minute.
+            queue.clear()
+        } else if (ListReadLogic.isBad(r)) {
             val prev = bad[id]
             val b = Bad((prev?.streak ?: 0) + 1, now, prev?.firstAt ?: now)
             bad[id] = b
@@ -333,7 +371,7 @@ object Lists {
 
     /** The last good copy at once; a fresh copy from GitHub replaces it only if [RecipeBook] accepts it. */
     private fun loadRecipes() {
-        Net.executor.execute {
+        Net.lists.execute {
             val lastGood = try { recipesFile().takeIf { it.exists() }?.readText() } catch (_: Exception) { null }
             lastGood?.let { recipes = ListRecipe.parse(it) }
             val fresh = try {

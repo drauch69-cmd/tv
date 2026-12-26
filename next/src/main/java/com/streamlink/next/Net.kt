@@ -25,6 +25,8 @@ object Net {
     @Volatile var engine: CronetEngine? = null
         private set
     val executor: ExecutorService = Executors.newFixedThreadPool(4)
+    /** List downloads only: scores, logos and stream checks fill [executor], and a list waiting there ran out of time. One read runs at a time, so this stays at a thread or two. */
+    val lists: ExecutorService = Executors.newCachedThreadPool()
 
     private var app: Context? = null
     @Volatile var restartedAt = 0L

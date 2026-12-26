@@ -24,12 +24,60 @@ object QuickLogic {
         else -> if (now - v.at < BROWSER_RECHECK_MS) Mode.FULL else Mode.TEST
     }
 
-    fun encode(v: Verdict) = (if (v.quick) "q:" else "b:") + v.at
+    /** After a read that proved nothing about the quick way, the site is tested again this soon. */
+    const val RETEST_MS = 2 * 60 * 60_000L
+    /** Quick reads in a row that must fail while the browser finds events before a working site goes to the browser. */
+    const val MAX_MISSES = 2
+
+    /** How the quick half of a read ended. */
+    enum class End {
+        /** It found events. */
+        FOUND,
+        /** The page came (or the site refused a plain download) and there was nothing in it. */
+        NOTHING,
+        /** No connection, a timeout or a server error: says little about the site. */
+        NO_ANSWER,
+        /** The TV's side failed (browser closed or missing): says nothing about the site. */
+        CLOSED,
+    }
+
+    /**
+     * The verdict to save after a read, or null to leave it as it is. One hiccup never sends a working site to the slow
+     * browser: an empty page, a lost connection or a full read that found nothing either proves nothing.
+     * [before]: the saved verdict; [end]: the quick half; [fullFound]: the browser found events; [same]: both found the
+     * same ones; [misses]: quick reads failed in a row on this site while the browser found events, this one included;
+     * [scoresKnown]: ESPN's games are loaded (without them a game's missing time looks like a difference).
+     */
+    fun learn(mode: Mode, before: Verdict?, end: End, fullFound: Boolean, same: Boolean, misses: Int, scoresKnown: Boolean, now: Long): Verdict? {
+        val wasQuick = before?.quick == true
+        return when (mode) {
+            Mode.FULL -> null
+            Mode.QUICK -> when {
+                end == End.FOUND || end == End.CLOSED || !fullFound || misses < MAX_MISSES -> null
+                end == End.NOTHING -> Verdict(false, now)
+                else -> soon(false, now)
+            }
+            Mode.TEST -> when {
+                !fullFound -> if (wasQuick) soon(true, now) else null
+                end == End.NO_ANSWER || end == End.CLOSED -> soon(wasQuick, now)
+                end == End.FOUND && same -> Verdict(true, now)
+                end == End.FOUND && !scoresKnown -> if (wasQuick) soon(true, now) else null
+                wasQuick -> soon(false, now)
+                else -> Verdict(false, now)
+            }
+        }
+    }
+
+    /** [quick] for now, tested again in [RETEST_MS]. */
+    private fun soon(quick: Boolean, now: Long) = Verdict(quick, now - (if (quick) QUICK_RECHECK_MS else BROWSER_RECHECK_MS) + RETEST_MS)
+
+    /** "w" = needs the browser. Builds up to 382 wrote "b", often after one hiccup: those read as unknown, so the site is tested again. */
+    fun encode(v: Verdict) = (if (v.quick) "q:" else "w:") + v.at
 
     fun decode(s: String?): Verdict? {
         if (s == null || s.length < 3 || s[1] != ':') return null
         val at = s.substring(2).toLongOrNull() ?: return null
-        return when (s[0]) { 'q' -> Verdict(true, at); 'b' -> Verdict(false, at); else -> null }
+        return when (s[0]) { 'q' -> Verdict(true, at); 'w' -> Verdict(false, at); else -> null }
     }
 
     private val SCRIPT = Regex("<script\\b[^>]*>.*?</script\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))

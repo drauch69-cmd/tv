@@ -50,8 +50,8 @@ class ListActivity : Activity() {
         Graph.mode = Mode.Idle
         Lists.onChange(redraw)
         Scores.onChange(redraw)
-        Lists.attach(holder)
         Lists.read(id)
+        Lists.attach(holder, setOf(id))
         draw()
     }
 
